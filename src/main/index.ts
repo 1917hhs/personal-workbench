@@ -1,5 +1,7 @@
 import { app, BrowserWindow, ipcMain, net, protocol, shell } from 'electron'
-import { join } from 'path'
+import { extname, join } from 'path'
+import fs from 'fs'
+import { Readable } from 'stream'
 import { pathToFileURL } from 'url'
 import { Store } from './store'
 import { registerIpc } from './ipc'
@@ -10,6 +12,8 @@ import { mediaAbs } from './memo'
 protocol.registerSchemesAsPrivileged([
   { scheme: 'lf', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, bypassCSP: true } }
 ])
+
+const MEDIA_MIME: Record<string, string> = { '.wav': 'audio/wav', '.webm': 'video/webm', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.ogg': 'audio/ogg', '.aac': 'audio/aac', '.flac': 'audio/flac', '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.mov': 'video/quicktime', '.mkv': 'video/x-matroska' }
 
 // 测试时可用环境变量把数据放到别处，不影响正式数据
 if (process.env.PROJECT_DESK_USERDATA) app.setPath('userData', process.env.PROJECT_DESK_USERDATA)
@@ -87,6 +91,28 @@ app.whenReady().then(() => {
         p = mediaAbs(store, p)
       } catch {
         return new Response('bad path', { status: 400 })
+      }
+    }
+    // 音频 / 视频按需分段读（Range），播放器才能拖进度条
+    const mime = MEDIA_MIME[extname(p).toLowerCase()]
+    if (mime) {
+      try {
+        const size = fs.statSync(p).size
+        const m = /bytes=(\d*)-(\d*)/.exec(req.headers.get('range') || '')
+        let start = 0
+        let end = size - 1
+        if (m) {
+          if (m[1]) start = Number(m[1])
+          if (m[2]) end = Math.min(size - 1, Number(m[2]))
+          if (!m[1] && m[2]) start = Math.max(0, size - Number(m[2])) // bytes=-N：最后 N 个字节
+          if (start > end || start >= size) return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${size}` } })
+        }
+        const body = size ? (Readable.toWeb(fs.createReadStream(p, { start, end })) as any) : null
+        const headers: Record<string, string> = { 'Content-Type': mime, 'Accept-Ranges': 'bytes', 'Content-Length': String(size ? end - start + 1 : 0) }
+        if (m) headers['Content-Range'] = `bytes ${start}-${end}/${size}`
+        return new Response(body, { status: m ? 206 : 200, headers })
+      } catch {
+        return new Response('not found', { status: 404 })
       }
     }
     return net.fetch(pathToFileURL(p).toString())

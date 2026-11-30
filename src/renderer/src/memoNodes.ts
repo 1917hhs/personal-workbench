@@ -33,6 +33,26 @@ export const MemoAudio = Node.create({
       audio.controls = true
       audio.preload = 'metadata'
       audio.className = 'memo-audio'
+      // 整块可以拖动换位置，但在播放器上按下时先关掉，不然拖进度条会把整块拖走
+      audio.addEventListener('mousedown', (e) => {
+        e.stopPropagation()
+        dom.draggable = false
+        const back = () => {
+          dom.draggable = true
+          window.removeEventListener('mouseup', back, true)
+        }
+        window.addEventListener('mouseup', back, true)
+      })
+      // 以前录的 webm 不带总时长（显示不准、拖不动）：先跳到末尾让浏览器算出时长，再回到开头
+      audio.addEventListener('loadedmetadata', () => {
+        if (audio.duration !== Infinity) return
+        const fix = () => {
+          audio.removeEventListener('durationchange', fix)
+          audio.currentTime = 0
+        }
+        audio.addEventListener('durationchange', fix)
+        audio.currentTime = 1e7
+      })
       const btn = document.createElement('button')
       btn.className = 'memo-audio-tr'
       btn.type = 'button'
@@ -64,7 +84,7 @@ export const MemoAudio = Node.create({
         }
       }
       dom.append(audio, btn)
-      return { dom, ignoreMutation: () => true, stopEvent: (e) => btn.contains(e.target as any) }
+      return { dom, ignoreMutation: () => true, stopEvent: (e) => (btn.contains(e.target as any) || audio.contains(e.target as any)) && !e.type.startsWith('drag') && e.type !== 'drop' }
     }
 })
 

@@ -13,6 +13,7 @@ import Highlight from '@tiptap/extension-highlight'
 import { api, errMsg, useApp } from '../lib'
 import { FileRef, MemoAudio, MemoImage, MemoVideo, refOfEl } from '../memoNodes'
 import RefPicker from './RefPicker'
+import { listMics, SILENT, WavRecorder } from '../recorder'
 
 export interface Heading {
   level: number
@@ -276,7 +277,8 @@ const KbEditor = forwardRef<
   const ownerRef = useRef(props.owner)
   ownerRef.current = props.owner
   const [picking, setPicking] = useState(false)
-  const [rec, setRec] = useState<{ start: number; mr: MediaRecorder; stream: MediaStream; chunks: Blob[]; cancel?: boolean } | null>(null)
+  const [rec, setRec] = useState<{ start: number; r: WavRecorder } | null>(null)
+  const [mics, setMics] = useState<{ id: string; name: string }[]>([])
   const [now, setNow] = useState(Date.now())
 
   type Saved = { name: string; url: string; kind: string }
@@ -329,36 +331,48 @@ const KbEditor = forwardRef<
   const startRecord = async () => {
     if (rec) return
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-      const mr = new MediaRecorder(stream)
-      const r = { start: Date.now(), mr, stream, chunks: [] as Blob[], cancel: false }
-      mr.ondataavailable = (ev) => ev.data.size && r.chunks.push(ev.data)
-      mr.onstop = async () => {
-        stream.getTracks().forEach((t) => t.stop())
-        setRec(null)
-        if (r.cancel || !r.chunks.length) return
-        const blob = new Blob(r.chunks, { type: mr.mimeType || 'audio/webm' })
-        const name = `录音 ${new Date(r.start).toLocaleString('zh-CN').replace(/[/:]/g, '-')}.webm`
-        try {
-          insertSaved([await api.call('memo:save', ownerRef.current, name, await blob.arrayBuffer(), 'audio')])
-        } catch (err) {
-          toast(errMsg(err))
-        }
-      }
-      mr.start(1000)
-      setRec(r)
+      const r = await WavRecorder.start()
+      setMics(await listMics().catch(() => []))
+      setRec({ start: Date.now(), r })
     } catch (err) {
-      toast('打不开麦克风：' + errMsg(err))
+      toast('打不开麦克风：' + errMsg(err) + '。检查系统设置里是否允许使用麦克风')
+    }
+  }
+  const finishRecord = async (cancel = false) => {
+    if (!rec) return
+    setRec(null)
+    if (cancel) return rec.r.cancel()
+    const { wav, seconds, peak } = rec.r.stop()
+    if (seconds < 0.5) return toast('录音太短，没有保存')
+    const name = `录音 ${new Date(rec.start).toLocaleString('zh-CN').replace(/[/:]/g, '-')}.wav`
+    try {
+      insertSaved([await api.call('memo:save', ownerRef.current, name, wav, 'audio')])
+      toast(peak < SILENT ? `已插入录音 ${fmtDur(seconds * 1000)}，但几乎没有声音：麦克风可能选错了或被静音` : `已插入录音 ${fmtDur(seconds * 1000)}`)
+    } catch (err) {
+      toast(errMsg(err))
+    }
+  }
+  const switchMic = async (id: string) => {
+    if (!rec) return
+    try {
+      await rec.r.useMic(id)
+      setNow(Date.now())
+    } catch (err) {
+      toast('切换麦克风失败：' + errMsg(err))
     }
   }
   useEffect(() => {
     if (!rec) return
-    const t = setInterval(() => setNow(Date.now()), 500)
-    return () => clearInterval(t)
+    const t = setInterval(() => setNow(Date.now()), 100)
+    const onDev = () => listMics().then(setMics).catch(() => {})
+    navigator.mediaDevices.addEventListener('devicechange', onDev)
+    return () => {
+      clearInterval(t)
+      navigator.mediaDevices.removeEventListener('devicechange', onDev)
+    }
   }, [rec])
-  // 离开页面时停掉录音
-  useEffect(() => () => rec?.stream.getTracks().forEach((t) => t.stop()), [rec])
-  // 录音块「转文字」的提示（节点视图里拿不到 toast）
+  // 离开页面时停掉录音（没保存的丢弃）
+  useEffect(() => () => rec?.r.cancel(), [rec])  // 录音块「转文字」的提示（节点视图里拿不到 toast）
   useEffect(() => {
     const f = (e: any) => toast(String(e.detail || ''))
     window.addEventListener('memo:toast', f)
@@ -407,7 +421,7 @@ const KbEditor = forwardRef<
             <>
               <span className="sep" />
               <button title="插入图片，也可以直接粘贴截图或把图片拖进来" onClick={() => act('image')}>🖼 图片</button>
-              <button className={rec ? 'on rec' : ''} title="用麦克风录音" onClick={() => (rec ? rec.mr.stop() : act('record'))}>{rec ? '■ 停止' : '🎙 录音'}</button>
+              <button className={rec ? 'on rec' : ''} title="用麦克风录音" onClick={() => (rec ? finishRecord() : act('record'))}>{rec ? '■ 停止' : '🎙 录音'}</button>
               <button title="插入视频" onClick={() => act('video')}>🎬 视频</button>
               <button title="放一份文件进来（复制）" onClick={() => act('file')}>📎 附件</button>
               <button title="引用资料库或项目里的文件（不复制，文件删除时会提示）" onClick={() => act('ref')}>🔗 引用文件</button>
@@ -417,9 +431,20 @@ const KbEditor = forwardRef<
       )}
       {rec && (
         <div className="rec-bar">
-          <span className="rec-dot" /> 正在录音 {fmtDur(now - rec.start)}
-          <button className="btn small primary" onClick={() => rec.mr.stop()}>完成并插入</button>
-          <button className="btn small" onClick={() => ((rec.cancel = true), rec.mr.stop())}>取消</button>
+          <span className="rec-dot" /> 正在录音 <b className="rec-time">{fmtDur(rec.r.seconds * 1000)}</b>
+          <span className="rec-meter" title="麦克风音量">
+            <i style={{ width: Math.min(100, Math.sqrt(rec.r.level) * 100) + '%' }} />
+          </span>
+          <select className="input rec-mic" value={rec.r.micId} onChange={(e) => switchMic(e.target.value)} title="选择录音用的麦克风（会记住）">
+            {!mics.some((m) => m.id === rec.r.micId) && <option value={rec.r.micId}>系统默认麦克风</option>}
+            {mics.map((m) => (
+              <option key={m.id} value={m.id}>{m.name}</option>
+            ))}
+          </select>
+          {rec.r.seconds > 2 && rec.r.peak < SILENT && <span className="rec-warn">⚠ 没有收到声音，换个麦克风试试</span>}
+          <span style={{ flex: 1 }} />
+          <button className="btn small primary" onClick={() => finishRecord()}>完成并插入</button>
+          <button className="btn small" onClick={() => finishRecord(true)}>取消</button>
         </div>
       )}
       <EditorContent editor={editor} className="kb-editor" />
