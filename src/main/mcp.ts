@@ -14,6 +14,7 @@ import { refsWarning, renameProjectRefs } from './memo'
 import { flowSteps, flowText } from './flow'
 import { ARCHIVE_EXT, archiveListing, extractEntry, listArchive } from './archive'
 import { logError } from './errlog'
+import { checkInquiry, METHODS, problemCount, purposeOf, PURPOSES, SUPPLY_TYPES } from '../shared/compliance'
 import { importToLibrary, libAbs } from './library'
 import { getProfile, profileMarkdown, revertChange, saveSection } from './profile'
 import { afterQuote, companyStats, INQ_STATUS, latestQuotes, normName, organizeQuoteFiles, QUOTE_FIELDS, SEND_STATUS, storeInquiryFiles, TAX, toUsd, validToFrom } from './procure'
@@ -244,6 +245,19 @@ function tools(store: Store): Tool[] {
   const wabs = (projectId: string, rel: string) => (assertUnlocked(store, projectId), abs(projectId, rel))
   const relOf = (projectId: string, a: string) => path.relative(projectRoot(store, projectId), a).split(path.sep).join('/')
   const str = { type: 'string' }
+  // 询价合规：履约采购才检查（见 src/shared/compliance.ts）
+  const inqCheck = (x: any) => checkInquiry(x, { project: store.projects.find((p) => p.id === x.projectId), settings: store.settings, companies: store.companies, today: new Date().toISOString().slice(0, 10) })
+  const checkProcFields = (a: any) => {
+    if (a.purpose && !(PURPOSES as readonly string[]).includes(a.purpose)) throw new Error('询价用途只能是：' + PURPOSES.join('、'))
+    if (a.method && !(METHODS as readonly string[]).includes(a.method)) throw new Error('采购方式只能是：' + METHODS.join('、'))
+    if (a.supplyType && !(SUPPLY_TYPES as readonly string[]).includes(a.supplyType)) throw new Error('采购类别只能是：' + SUPPLY_TYPES.join('、'))
+  }
+  const procFields = (a: any) => ({
+    ...(a.method !== undefined ? { method: a.method } : {}),
+    ...(a.supplyType !== undefined ? { supplyType: a.supplyType } : {}),
+    ...(a.awardCount !== undefined ? { awardCount: Math.max(1, Number(a.awardCount) || 1) } : {}),
+    ...(a.entryDate !== undefined ? { entryDate: a.entryDate } : {})
+  })
   const obj = (props: any, required: string[] = []) => ({ type: 'object', properties: props, required })
 
   /** 写文件：已存在的文件先备份，撤销时恢复 */
@@ -1049,14 +1063,16 @@ function tools(store: Store): Tool[] {
               versions: (x.versions || []).length,
               sends: (x.sends || []).length,
               replied: (x.sends || []).filter((s: any) => s.status === '已回价').length,
-              lowest: best ? { company: coName(best.companyId), amount: best.amount, currency: best.currency, usd: toUsd(best) } : null
+              lowest: best ? { company: coName(best.companyId), amount: best.amount, currency: best.currency, usd: toUsd(best) } : null,
+              purpose: x.purpose || '',
+              complianceProblems: problemCount(inqCheck(x))
             }
           })
       }
     },
     {
       name: 'get_inquiry',
-      description: '查看一条询价的全部内容：基本信息、询价文件各版次、发给了哪些单位（状态）、每家各轮回价（金额、币种、折合 USD、含税、工期、付款条件、有效期、技术偏差、文件），以及按最新一轮排好的比价。',
+      description: '查看一条询价的全部内容：基本信息、询价文件各版次、发给了哪些单位（状态）、每家各轮回价（金额、币种、折合 USD、含税、工期、付款条件、有效期、技术偏差、文件），按最新一轮排好的比价，以及合规检查 compliance（只对「履约采购」做：家数是否够 N+2、轮次、发出到截止的时间、单位是否入库、是否要上供应链管理委员会、采购申请截止日；投标询价为 null）。',
       inputSchema: obj({ inquiryId: str }, ['inquiryId']),
       run: ({ inquiryId }) => {
         const x = store.inquiries.find((i) => i.id === inquiryId)
@@ -1081,7 +1097,9 @@ function tools(store: Store): Tool[] {
             verify: r.verify || '',
             issues: r.issues || ''
           })),
-          awarded: x.awardedCompanyId ? coName(x.awardedCompanyId) : ''
+          awarded: x.awardedCompanyId ? coName(x.awardedCompanyId) : '',
+          // 履约采购的合规检查（投标询价为 null，不检查）
+          compliance: inqCheck(x)
         }
       }
     },
@@ -1103,13 +1121,19 @@ function tools(store: Store): Tool[] {
           scope: { ...str, description: '工作范围简介' },
           status: { ...str, description: INQ_STATUS.join(' / ') },
           budget: { type: 'number', description: '我方控制价 / 测算价（不含税，按询价币种）' },
-          budgetNote: str
+          budgetNote: str,
+          purpose: { ...str, description: '询价用途：' + PURPOSES.join(' / ') + '。投标阶段摸价用「投标询价」（不做合规检查）；中标后的采购用「履约采购」。新建时不传则按项目阶段自动判断' },
+          method: { ...str, description: '采购方式（履约采购用）：' + METHODS.join(' / ') },
+          supplyType: { ...str, description: '采购类别（履约采购用，决定采购申请提前天数）：' + SUPPLY_TYPES.join(' / ') },
+          awardCount: { type: 'number', description: '拟成交单位数 N（有效报价须不少于 N+2），默认 1' },
+          entryDate: { ...str, description: '计划进场 / 到货日期 YYYY-MM-DD（倒推采购申请截止日）' },
         },
         ['name']
       ),
       run: (a) => {
         if (a.projectId && !store.projects.some((p) => p.id === a.projectId)) throw new Error('找不到项目：' + a.projectId)
         if (a.status && !INQ_STATUS.includes(a.status)) throw new Error('状态只能是：' + INQ_STATUS.join('、'))
+        checkProcFields(a)
         const x: any = {
           id: newId(),
           createdAt: new Date().toISOString(),
@@ -1124,6 +1148,8 @@ function tools(store: Store): Tool[] {
           scope: a.scope || '',
           status: a.status || '编制中',
           ...(a.budget ? { budget: Number(a.budget), budgetNote: a.budgetNote || '' } : {}),
+          purpose: a.purpose || purposeOf({}, store.projects.find((p) => p.id === a.projectId), store.settings),
+          ...procFields(a),
           versions: [],
           sends: [],
           quotes: []
@@ -1157,7 +1183,12 @@ function tools(store: Store): Tool[] {
           conclusion: { ...str, description: '比选结论' },
           awardedCompanyId: str,
           budget: { type: 'number', description: '我方控制价 / 测算价（不含税）' },
-          budgetNote: str
+          budgetNote: str,
+          purpose: { ...str, description: '询价用途：' + PURPOSES.join(' / ') + '。投标阶段摸价用「投标询价」（不做合规检查）；中标后的采购用「履约采购」。新建时不传则按项目阶段自动判断' },
+          method: { ...str, description: '采购方式（履约采购用）：' + METHODS.join(' / ') },
+          supplyType: { ...str, description: '采购类别（履约采购用，决定采购申请提前天数）：' + SUPPLY_TYPES.join(' / ') },
+          awardCount: { type: 'number', description: '拟成交单位数 N（有效报价须不少于 N+2），默认 1' },
+          entryDate: { ...str, description: '计划进场 / 到货日期 YYYY-MM-DD（倒推采购申请截止日）' },
         },
         ['inquiryId']
       ),
@@ -1166,6 +1197,9 @@ function tools(store: Store): Tool[] {
         if (a.projectId && !store.projects.some((p) => p.id === a.projectId)) throw new Error('找不到项目：' + a.projectId)
         for (const k of ['name', 'projectId', 'discipline', 'currency', 'startDate', 'deadline', 'buyer', 'location', 'scope', 'status', 'conclusion', 'budgetNote']) if (a[k] !== undefined) x[k] = a[k]
         if (a.budget !== undefined) x.budget = Number(a.budget) || null
+        checkProcFields(a)
+        if (a.purpose) x.purpose = a.purpose
+        Object.assign(x, procFields(a))
         if (a.awardedCompanyId) {
           if (!store.companies.some((c) => c.id === a.awardedCompanyId)) throw new Error('找不到单位：' + a.awardedCompanyId)
           x.awardedCompanyId = a.awardedCompanyId

@@ -5,7 +5,7 @@ import { Readable } from 'stream'
 import { pathToFileURL } from 'url'
 import { Store } from './store'
 import { registerIpc } from './ipc'
-import { migrateCompanyFiles, organizeQuoteFiles, repairInquiryPaths } from './procure'
+import { ensureInquiryPurpose, migrateCompanyFiles, organizeQuoteFiles, repairInquiryPaths } from './procure'
 import { mediaAbs } from './memo'
 import { errorLogPath, logError, readErrorLog } from './errlog'
 
@@ -155,6 +155,11 @@ app.whenReady().then(() => {
     migrateCompanyFiles(store)
   } catch (e) {
     console.error('迁移供应商附件失败', e)
+  }
+  try {
+    ensureInquiryPurpose(store)
+  } catch (e) {
+    logError('补询价用途', e)
   }
   registerIpc(store, () => win)
   createWindow()

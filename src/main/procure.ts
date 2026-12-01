@@ -1,6 +1,7 @@
 import fs from 'fs'
 import path from 'path'
 import type { Store } from './store'
+import { purposeOf } from '../shared/compliance'
 import { uniqueTarget } from './files'
 import { assertUnlocked, retargetAbs } from './shared'
 
@@ -352,4 +353,19 @@ export const QUOTE_FIELDS = ['amount', 'currency', 'rate', 'date', 'round', 'tax
 export function afterQuote(x: any, companyId: string) {
   x.sends = (x.sends || []).map((s: any) => (s.companyId === companyId && s.status !== '已回价' ? { ...s, status: '已回价' } : s))
   if (x.sends.length && x.sends.every((s: any) => s.status !== '已发送') && ['编制中', '询价中'].includes(x.status)) x.status = '比价中'
+}
+
+/**
+ * 询价用途（投标询价 / 履约采购）在创建时定下来：项目后来中标进入履约，之前的投标询价也不该突然冒出合规提示。
+ * 老数据没有这个字段的，按项目现在的阶段补上一次。
+ */
+export function ensureInquiryPurpose(store: Store) {
+  let n = 0
+  for (const x of store.inquiries) {
+    if (x.purpose) continue
+    x.purpose = purposeOf(x, store.projects.find((p) => p.id === x.projectId), store.settings)
+    n++
+  }
+  if (n) store.save('inquiries')
+  return n
 }

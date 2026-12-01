@@ -996,3 +996,21 @@ tr.drop-row.over td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
 .page-crash { max-width: 640px; margin: 60px auto; padding: 20px 24px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
 .page-crash h3 { margin: 0 0 6px; color: var(--danger); }
 .page-crash pre, .err-log { white-space: pre-wrap; word-break: break-all; font-size: 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 10px; margin: 12px 0; max-height: 360px; overflow: auto; }
+
+/* 询价：用途切换、合规检查 */
+.proc-fields { margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--line); }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.seg button { border: 0; background: var(--panel); padding: 4px 12px; font-size: 12.5px; cursor: pointer; color: var(--text-2); }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button.on { background: var(--accent); color: #fff; }
+.chk { display: flex; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); align-items: flex-start; }
+.chk:last-child { border-bottom: 0; }
+.chk-ic { flex: none; width: 18px; height: 18px; border-radius: 50%; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center; color: #fff; margin-top: 1px; }
+.chk-error .chk-ic { background: var(--danger); }
+.chk-warn .chk-ic { background: var(--warn); }
+.chk-info .chk-ic { background: #94a3b8; }
+.chk-ok .chk-ic { background: var(--good); }
+.chk-title { font-size: 13px; font-weight: 600; }
+.chk-error .chk-title { color: var(--danger); }
+.chk-rule { margin-left: 8px; font-size: 11px; font-weight: 400; color: var(--text-3); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; }
+.chk-detail { font-size: 12px; color: var(--text-2); margin-top: 2px; line-height: 1.6; }
