@@ -1024,7 +1024,8 @@ function ComplianceCard({ x }: { x: any }) {
 
 // ---------- 往来记录：每家发包下记对方每次来信、我方每次回复（时间、渠道、大概内容） ----------
 
-type LogEntry = { id: string; date: string; time?: string; dir: '对方' | '我方'; channel?: string; content: string }
+/** who：对方 / 我方的联系人姓名；addr：邮箱、WhatsApp / 电话号码、微信号等 */
+type LogEntry = { id: string; date: string; time?: string; dir: '对方' | '我方'; channel?: string; who?: string; addr?: string; content: string }
 const logKey = (e: { date?: string; time?: string }) => (e.date || '') + ' ' + (e.time || '')
 const sortedLog = (s: any): LogEntry[] => [...(s.log || [])].sort((a, b) => logKey(a).localeCompare(logKey(b)))
 /** 最后一条往来 */
@@ -1042,22 +1043,34 @@ const nowHM = () => {
 
 /** 一家的往来时间线：发出询价、各轮回价自动列出，加上手动记的来往 */
 function SendLog({ x, s, quotes, onSave }: { x: any; s: any; quotes: any[]; onSave: (log: LogEntry[]) => any }) {
+  const { data, toast } = useApp()
   const log: LogEntry[] = s.log || []
+  // 联系人候选：这家单位在通讯录里的人，加上往来里出现过的
+  const people = useMemo(() => {
+    const m = new Map<string, { name: string; email: string; phone: string }>()
+    for (const c of data.contacts.filter((c: any) => c.companyId === s.companyId)) m.set(c.name, { name: c.name, email: c.email || '', phone: c.phone || '' })
+    for (const e of log) if (e.who && !m.has(e.who)) m.set(e.who, { name: e.who, email: e.addr && e.addr.includes('@') ? e.addr : '', phone: e.addr && !e.addr.includes('@') ? e.addr : '' })
+    return [...m.values()]
+  }, [data.contacts, s.companyId, log])
+  const addrs = useMemo(() => [...new Set([...people.flatMap((p) => [p.email, p.phone]), ...log.map((e) => e.addr || '')].flatMap((v) => String(v).split(/[；;,，]/)).map((v) => v.trim()).filter(Boolean))], [people, log])
   const [edit, setEdit] = useState<LogEntry | null>(null)
   const blank = (): LogEntry => {
     // 默认方向：最后一条是对方来的，这次多半是我方回复；反过来也一样
     const last = lastLog(s)
-    return { id: uid(), date: ymd(), time: nowHM(), dir: last?.dir === '对方' ? '我方' : '对方', channel: last?.channel || s.channel || '邮件', content: '' }
+    // 联系人、地址沿用这家最近一次对方来信的（回复时多半还是发给同一个人）
+    const lastIn = sortedLog(s).filter((y) => y.dir === '对方').slice(-1)[0]
+    return { id: uid(), date: ymd(), time: nowHM(), dir: last?.dir === '对方' ? '我方' : '对方', channel: last?.channel || s.channel || '邮件', who: lastIn?.who || '', addr: lastIn?.addr || '', content: '' }
   }
-  type Item = { key: string; date: string; time?: string; dir: '对方' | '我方'; channel?: string; text: string; auto: boolean; e?: LogEntry }
+  type Item = { key: string; date: string; time?: string; dir: '对方' | '我方'; channel?: string; who?: string; addr?: string; text: string; auto: boolean; e?: LogEntry }
   const items: Item[] = [
     ...(s.date ? [{ key: 'send', date: s.date, dir: '我方' as const, channel: s.channel, text: `发出询价${x.deadline || s.deadline ? `，回价截止 ${s.deadline || x.deadline}` : ''}`, auto: true }] : []),
     ...quotes.map((r) => ({ key: r.id, date: r.date || '', dir: '对方' as const, channel: r.channel, text: `回价 第 ${r.round || 1} 轮：${Number(r.amount).toLocaleString()} ${r.currency || ''}${r.note ? '，' + r.note : ''}`, auto: true })),
-    ...log.map((e) => ({ key: e.id, date: e.date, time: e.time, dir: e.dir, channel: e.channel, text: e.content, auto: false, e }))
+    ...log.map((e) => ({ key: e.id, date: e.date, time: e.time, dir: e.dir, channel: e.channel, who: e.who, addr: e.addr, text: e.content, auto: false, e }))
   ].sort((a, b) => logKey(a).localeCompare(logKey(b)))
 
-  const save = (e: LogEntry) => {
-    if (!e.content.trim()) return
+  const save = (raw: LogEntry) => {
+    if (!raw.content.trim()) return
+    const e: LogEntry = { ...raw, content: raw.content.trim(), who: (raw.who || '').trim(), addr: (raw.addr || '').trim() }
     const next = log.some((y) => y.id === e.id) ? log.map((y) => (y.id === e.id ? e : y)) : [...log, e]
     onSave(next)
     setEdit(null)
@@ -1073,7 +1086,14 @@ function SendLog({ x, s, quotes, onSave }: { x: any; s: any; quotes: any[]; onSa
           </span>
           <span className={'tag ' + (it.dir === '对方' ? 'blue' : '')}>{it.dir === '对方' ? '对方来' : '我方'}</span>
           {it.channel && <span className="faint log-ch">{it.channel}</span>}
-          <span className="log-text">{it.text}</span>
+          <span className="log-text">
+            {(it.who || it.addr) && (
+              <span className="log-who" title={it.addr ? '点一下复制：' + it.addr : ''} onClick={() => it.addr && api.call('clipboard:text', it.addr).then(() => toast('已复制 ' + it.addr))}>
+                {[it.who, it.addr].filter(Boolean).join(' · ')}
+              </span>
+            )}
+            {it.text}
+          </span>
           {it.e && (
             <span className="log-ops">
               <button className="icon-btn" title="修改" onClick={() => setEdit(it.e!)}>✎</button>
@@ -1083,7 +1103,7 @@ function SendLog({ x, s, quotes, onSave }: { x: any; s: any; quotes: any[]; onSa
         </div>
       ))}
       {edit ? (
-        <LogForm key={edit.id} init={edit} onCancel={() => setEdit(null)} onSave={save} />
+        <LogForm key={edit.id} init={edit} people={people} addrs={addrs} listId={'log-' + s.id} onCancel={() => setEdit(null)} onSave={save} />
       ) : (
         <div className="row" style={{ gap: 6, marginTop: 6 }}>
           <button className="btn small primary" onClick={() => setEdit({ ...blank(), dir: '对方' })}>+ 对方来信</button>
@@ -1095,9 +1115,19 @@ function SendLog({ x, s, quotes, onSave }: { x: any; s: any; quotes: any[]; onSa
   )
 }
 
-function LogForm({ init, onSave, onCancel }: { init: LogEntry; onSave: (e: LogEntry) => void; onCancel: () => void }) {
+function LogForm({ init, people, addrs, listId, onSave, onCancel }: { init: LogEntry; people: { name: string; email: string; phone: string }[]; addrs: string[]; listId: string; onSave: (e: LogEntry) => void; onCancel: () => void }) {
   const [e, setE] = useState<LogEntry>(init)
   const set = (k: keyof LogEntry, v: any) => setE((y) => ({ ...y, [k]: v }))
+  // 选了通讯录里的人：按渠道带出邮箱或电话（地址框还空着、或者是别人的地址时才换）
+  const pickWho = (name: string) => {
+    const p = people.find((x) => x.name === name)
+    setE((y) => {
+      if (!p) return { ...y, who: name }
+      const want = (y.channel === '邮件' ? p.email || p.phone : p.phone || p.email).split(/[；;,，]/)[0].trim()
+      const others = people.filter((x) => x.name !== name).flatMap((x) => [x.email, x.phone]).join(' ')
+      return { ...y, who: name, addr: !y.addr || others.includes(y.addr) ? want : y.addr }
+    })
+  }
   return (
     <div className="log-form">
       <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
@@ -1114,6 +1144,20 @@ function LogForm({ init, onSave, onCancel }: { init: LogEntry; onSave: (e: LogEn
             <option key={o}>{o}</option>
           ))}
         </select>
+      </div>
+      <div className="row" style={{ gap: 6, marginTop: 6 }}>
+        <input className="input" style={{ width: 200 }} list={listId + '-who'} placeholder={e.dir === '对方' ? '对方联系人' : '发给谁'} value={e.who || ''} onChange={(v) => pickWho(v.target.value)} />
+        <datalist id={listId + '-who'}>
+          {people.map((p) => (
+            <option key={p.name} value={p.name}>{[p.email, p.phone].filter(Boolean).join(' · ')}</option>
+          ))}
+        </datalist>
+        <input className="input" style={{ flex: 1 }} list={listId + '-addr'} placeholder={e.channel === '邮件' ? '邮箱地址' : e.channel === '微信' ? '微信号' : e.channel === 'WhatsApp' || e.channel === '电话' ? '号码，如 +90 532 …' : '邮箱 / 号码 / 微信号'} value={e.addr || ''} onChange={(v) => set('addr', v.target.value)} />
+        <datalist id={listId + '-addr'}>
+          {addrs.map((a) => (
+            <option key={a} value={a} />
+          ))}
+        </datalist>
       </div>
       <textarea
         autoFocus

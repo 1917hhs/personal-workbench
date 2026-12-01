@@ -1252,7 +1252,7 @@ function tools(store: Store): Tool[] {
       name: 'add_send_log',
       write: true,
       description:
-        '在某家单位的发包下记一条往来：对方来信（问题、澄清、延期申请、放弃报价说明等）或我方回复。记时间、渠道和大概内容，一两句话概括即可，不要贴整封邮件。' +
+        '在某家单位的发包下记一条往来：对方来信（问题、澄清、延期申请、放弃报价说明等）或我方回复。记时间、渠道、联系人和邮箱 / 号码，以及大概内容，一两句话概括即可，不要贴整封邮件。传 logId 是修改已有的一条。' +
         '回价本身用 add_quote 记，不用在这里重复。对方来信后还没记我方回复的，软件里会标「待我回复」。',
       inputSchema: obj(
         {
@@ -1262,17 +1262,36 @@ function tools(store: Store): Tool[] {
           date: { ...str, description: 'YYYY-MM-DD，默认今天' },
           time: { ...str, description: 'HH:MM，可不填' },
           channel: { ...str, description: '邮件 / 微信 / WhatsApp / 电话 / 现场 / 其他' },
-          content: { ...str, description: '大概内容，如「问 5.5 m 灯杆有没有专门图纸」' }
+          content: { ...str, description: '大概内容，如「问 5.5 m 灯杆有没有专门图纸」' },
+          contact: { ...str, description: '对方联系人姓名（我方回复时写发给谁）' },
+          address: { ...str, description: '邮箱地址、WhatsApp / 电话号码或微信号' },
+          logId: { ...str, description: '传了就修改这一条已有的往来（只改传入的字段），不新增' }
         },
-        ['inquiryId', 'companyId', 'direction', 'content']
+        ['inquiryId', 'companyId']
       ),
       run: (a) =>
         mutateInquiry(a.inquiryId, 'add_send_log', (x) => {
-          if (!['对方', '我方'].includes(a.direction)) throw new Error('direction 只能是「对方」或「我方」')
+          if (a.direction && !['对方', '我方'].includes(a.direction)) throw new Error('direction 只能是「对方」或「我方」')
           if (a.time && !/^\d{1,2}:\d{2}$/.test(a.time)) throw new Error('time 要写成 HH:MM')
           const s = (x.sends || []).find((y: any) => y.companyId === a.companyId)
           if (!s) throw new Error(`「${x.name}」里还没有发给 ${coName(a.companyId)} 的记录，先用 add_send 记发包`)
-          s.log = [...(s.log || []), { id: newId(), date: a.date || new Date().toISOString().slice(0, 10), ...(a.time ? { time: a.time.padStart(5, '0') } : {}), dir: a.direction, channel: a.channel || '', content: String(a.content).trim() }]
+          const patch: any = {
+            ...(a.date ? { date: a.date } : {}),
+            ...(a.time ? { time: a.time.padStart(5, '0') } : {}),
+            ...(a.direction ? { dir: a.direction } : {}),
+            ...(a.channel !== undefined ? { channel: a.channel } : {}),
+            ...(a.contact !== undefined ? { who: String(a.contact).trim() } : {}),
+            ...(a.address !== undefined ? { addr: String(a.address).trim() } : {}),
+            ...(a.content !== undefined ? { content: String(a.content).trim() } : {})
+          }
+          if (a.logId) {
+            const e = (s.log || []).find((y: any) => y.id === a.logId)
+            if (!e) throw new Error('找不到这条往来：' + a.logId + '。get_inquiry 的发包里 log 有每条的 id')
+            Object.assign(e, patch)
+            return `改往来：「${x.name}」${coName(a.companyId)}`  
+          }
+          if (!a.direction || !String(a.content || '').trim()) throw new Error('新记一条往来要有 direction 和 content')
+          s.log = [...(s.log || []), { id: newId(), date: new Date().toISOString().slice(0, 10), channel: '', ...patch }]
           return `记往来：「${x.name}」${coName(a.companyId)}（${a.direction === '对方' ? '对方来信' : '我方回复'}）`
         })
     },
