@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { api, errMsg, uid, useApp, useRemember, ymd } from '../lib'
 import { ask, Empty, Modal } from '../ui'
 import { companyStats, CompanyPicker, DropZone, Files, useSup } from './Companies'
@@ -90,6 +90,7 @@ export default function Inquiries({ focusId }: { focusId?: string }) {
                     {x.starred ? '★' : '☆'}
                   </button>
                   <b style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{x.name}</b>
+                  {(x.sends || []).filter(awaitingReply).length ? <span className="tag amber" title="对方来信还没回复的单位数">待回 {(x.sends || []).filter(awaitingReply).length}</span> : null}
                   {probs.get(x.id) ? <span className="tag red" title="履约采购的合规提示，打开看详情">⚠ {probs.get(x.id)}</span> : null}
                   <span className={'tag ' + statusCls(x.status)}>{x.status}</span>
                 </div>
@@ -184,6 +185,7 @@ function InquiryDetail({ x, onDeleted, onExport }: { x: any; onDeleted: () => vo
     if (files.length) setQuoteFor({ send: s, files })
   }
 
+  const [openLog, setOpenLog] = useState<string | null>(null)
   const updSend = (id: string, patch: any) => save({ sends: sends.map((s) => (s.id === id ? { ...s, ...patch } : s)) })
   const award = (companyId: string | null) => save({ awardedCompanyId: companyId, status: companyId ? '已定标' : '比价中' })
 
@@ -317,7 +319,10 @@ function InquiryDetail({ x, onDeleted, onExport }: { x: any; onDeleted: () => vo
                 {sends.map((s) => {
                   const rs = quotes.filter((r) => r.companyId === s.companyId)
                   const c = co(s.companyId)
+                  const logs: any[] = s.log || []
+                  const waiting = awaitingReply(s)
                   return (
+                    <Fragment key={s.id}>
                     <tr
                       key={s.id}
                       className={'drop-row' + (dragRow === s.id ? ' over' : '')}
@@ -329,6 +334,13 @@ function InquiryDetail({ x, onDeleted, onExport }: { x: any; onDeleted: () => vo
                       <td style={{ minWidth: 150 }}>
                         <span className="click" onClick={() => c && go({ page: 'contacts', companyId: c.id })}>{c?.name || '（已删除的单位）'}</span>
                         {c?.grade && c.grade !== '待评价' && <span className="tag" style={{ marginLeft: 4 }}>{c.grade}</span>}
+                        <div className="row" style={{ gap: 6, marginTop: 3 }}>
+                          <button className={'btn small log-toggle' + (openLog === s.id ? ' on' : '')} onClick={() => setOpenLog(openLog === s.id ? null : s.id)} title="这家的往来记录：对方每次回复、我方每次回复的时间、渠道和内容">
+                            往来 {logs.length || ''}
+                          </button>
+                          {waiting && <span className="tag amber" title={'对方 ' + waiting.date + ' 来信，还没记我方回复'}>待我回复</span>}
+                        </div>
+                        {!openLog && logs.length > 0 && <div className="faint log-last" title={lastLog(s).content}>{lastLog(s).date.slice(5)} {lastLog(s).dir === '对方' ? '对方' : '我方'}：{lastLog(s).content}</div>}
                       </td>
                       <td><input type="date" className="input" style={{ width: '100%', minWidth: 118 }} defaultValue={s.date} onBlur={(e) => updSend(s.id, { date: e.target.value })} /></td>
                       <td>
@@ -378,6 +390,14 @@ function InquiryDetail({ x, onDeleted, onExport }: { x: any; onDeleted: () => vo
                         </button>
                       </td>
                     </tr>
+                    {openLog === s.id && (
+                      <tr className="log-row">
+                        <td colSpan={7}>
+                          <SendLog x={x} s={s} quotes={rs} onSave={(log) => updSend(s.id, { log })} />
+                        </td>
+                      </tr>
+                    )}
+                    </Fragment>
                   )
                 })}
               </tbody>
@@ -997,6 +1017,118 @@ function ComplianceCard({ x }: { x: any }) {
             </div>
           </div>
         ))}
+      </div>
+    </div>
+  )
+}
+
+// ---------- 往来记录：每家发包下记对方每次来信、我方每次回复（时间、渠道、大概内容） ----------
+
+type LogEntry = { id: string; date: string; time?: string; dir: '对方' | '我方'; channel?: string; content: string }
+const logKey = (e: { date?: string; time?: string }) => (e.date || '') + ' ' + (e.time || '')
+const sortedLog = (s: any): LogEntry[] => [...(s.log || [])].sort((a, b) => logKey(a).localeCompare(logKey(b)))
+/** 最后一条往来 */
+const lastLog = (s: any) => sortedLog(s).slice(-1)[0]
+/** 对方最后来信之后我方还没回：返回那条来信 */
+export const awaitingReply = (s: any): LogEntry | null => {
+  const last = lastLog(s)
+  return last && last.dir === '对方' ? last : null
+}
+
+const nowHM = () => {
+  const d = new Date()
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+}
+
+/** 一家的往来时间线：发出询价、各轮回价自动列出，加上手动记的来往 */
+function SendLog({ x, s, quotes, onSave }: { x: any; s: any; quotes: any[]; onSave: (log: LogEntry[]) => any }) {
+  const log: LogEntry[] = s.log || []
+  const [edit, setEdit] = useState<LogEntry | null>(null)
+  const blank = (): LogEntry => {
+    // 默认方向：最后一条是对方来的，这次多半是我方回复；反过来也一样
+    const last = lastLog(s)
+    return { id: uid(), date: ymd(), time: nowHM(), dir: last?.dir === '对方' ? '我方' : '对方', channel: last?.channel || s.channel || '邮件', content: '' }
+  }
+  type Item = { key: string; date: string; time?: string; dir: '对方' | '我方'; channel?: string; text: string; auto: boolean; e?: LogEntry }
+  const items: Item[] = [
+    ...(s.date ? [{ key: 'send', date: s.date, dir: '我方' as const, channel: s.channel, text: `发出询价${x.deadline || s.deadline ? `，回价截止 ${s.deadline || x.deadline}` : ''}`, auto: true }] : []),
+    ...quotes.map((r) => ({ key: r.id, date: r.date || '', dir: '对方' as const, channel: r.channel, text: `回价 第 ${r.round || 1} 轮：${Number(r.amount).toLocaleString()} ${r.currency || ''}${r.note ? '，' + r.note : ''}`, auto: true })),
+    ...log.map((e) => ({ key: e.id, date: e.date, time: e.time, dir: e.dir, channel: e.channel, text: e.content, auto: false, e }))
+  ].sort((a, b) => logKey(a).localeCompare(logKey(b)))
+
+  const save = (e: LogEntry) => {
+    if (!e.content.trim()) return
+    const next = log.some((y) => y.id === e.id) ? log.map((y) => (y.id === e.id ? e : y)) : [...log, e]
+    onSave(next)
+    setEdit(null)
+  }
+  return (
+    <div className="send-log">
+      {items.length === 0 && <div className="faint" style={{ fontSize: 12 }}>还没有往来</div>}
+      {items.map((it) => (
+        <div key={it.key} className={'log-item ' + (it.dir === '对方' ? 'in' : 'out') + (it.auto ? ' auto' : '')}>
+          <span className="log-when">
+            {it.date}
+            {it.time ? ' ' + it.time : ''}
+          </span>
+          <span className={'tag ' + (it.dir === '对方' ? 'blue' : '')}>{it.dir === '对方' ? '对方来' : '我方'}</span>
+          {it.channel && <span className="faint log-ch">{it.channel}</span>}
+          <span className="log-text">{it.text}</span>
+          {it.e && (
+            <span className="log-ops">
+              <button className="icon-btn" title="修改" onClick={() => setEdit(it.e!)}>✎</button>
+              <button className="icon-btn" title="删除" onClick={() => confirm('删除这条往来记录？') && onSave(log.filter((y) => y.id !== it.e!.id))}>×</button>
+            </span>
+          )}
+        </div>
+      ))}
+      {edit ? (
+        <LogForm key={edit.id} init={edit} onCancel={() => setEdit(null)} onSave={save} />
+      ) : (
+        <div className="row" style={{ gap: 6, marginTop: 6 }}>
+          <button className="btn small primary" onClick={() => setEdit({ ...blank(), dir: '对方' })}>+ 对方来信</button>
+          <button className="btn small" onClick={() => setEdit({ ...blank(), dir: '我方' })}>+ 我方回复</button>
+          <span className="faint" style={{ fontSize: 11.5 }}>发出询价和各轮回价会自动列在这里；对方来信后还没记回复的，会标「待我回复」。</span>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function LogForm({ init, onSave, onCancel }: { init: LogEntry; onSave: (e: LogEntry) => void; onCancel: () => void }) {
+  const [e, setE] = useState<LogEntry>(init)
+  const set = (k: keyof LogEntry, v: any) => setE((y) => ({ ...y, [k]: v }))
+  return (
+    <div className="log-form">
+      <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+        <div className="seg">
+          {(['对方', '我方'] as const).map((d) => (
+            <button key={d} className={e.dir === d ? 'on' : ''} onClick={() => set('dir', d)}>{d === '对方' ? '对方来信' : '我方回复'}</button>
+          ))}
+        </div>
+        <input type="date" className="input" style={{ width: 150 }} value={e.date} onChange={(v) => set('date', v.target.value)} />
+        <input type="time" className="input" style={{ width: 110 }} value={e.time || ''} onChange={(v) => set('time', v.target.value)} />
+        <select className="input" style={{ width: 'auto' }} value={e.channel || ''} onChange={(v) => set('channel', v.target.value)}>
+          <option value="">渠道</option>
+          {INQ.channels.map((o) => (
+            <option key={o}>{o}</option>
+          ))}
+        </select>
+      </div>
+      <textarea
+        autoFocus
+        className="input"
+        rows={3}
+        style={{ marginTop: 6 }}
+        placeholder={e.dir === '对方' ? '对方说了什么，如：问 5.5 m 灯杆有没有专门图纸；要求延期到 12-08' : '我方怎么回的，如：没有专门图纸，满足询价要求即可；截止时间不变'}
+        value={e.content}
+        onChange={(v) => set('content', v.target.value)}
+        onKeyDown={(v) => v.key === 'Enter' && (v.ctrlKey || v.metaKey) && onSave(e)}
+      />
+      <div className="row" style={{ gap: 6, marginTop: 6 }}>
+        <button className="btn small primary" disabled={!e.content.trim()} onClick={() => onSave(e)}>保存</button>
+        <button className="btn small" onClick={onCancel}>取消</button>
+        <span className="faint" style={{ fontSize: 11.5 }}>Ctrl + 回车 保存</span>
       </div>
     </div>
   )

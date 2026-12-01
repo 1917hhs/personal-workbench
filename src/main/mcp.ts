@@ -1249,6 +1249,34 @@ function tools(store: Store): Tool[] {
       })
     },
     {
+      name: 'add_send_log',
+      write: true,
+      description:
+        '在某家单位的发包下记一条往来：对方来信（问题、澄清、延期申请、放弃报价说明等）或我方回复。记时间、渠道和大概内容，一两句话概括即可，不要贴整封邮件。' +
+        '回价本身用 add_quote 记，不用在这里重复。对方来信后还没记我方回复的，软件里会标「待我回复」。',
+      inputSchema: obj(
+        {
+          inquiryId: str,
+          companyId: str,
+          direction: { type: 'string', enum: ['对方', '我方'], description: '对方 = 对方来信；我方 = 我方回复 / 发出' },
+          date: { ...str, description: 'YYYY-MM-DD，默认今天' },
+          time: { ...str, description: 'HH:MM，可不填' },
+          channel: { ...str, description: '邮件 / 微信 / WhatsApp / 电话 / 现场 / 其他' },
+          content: { ...str, description: '大概内容，如「问 5.5 m 灯杆有没有专门图纸」' }
+        },
+        ['inquiryId', 'companyId', 'direction', 'content']
+      ),
+      run: (a) =>
+        mutateInquiry(a.inquiryId, 'add_send_log', (x) => {
+          if (!['对方', '我方'].includes(a.direction)) throw new Error('direction 只能是「对方」或「我方」')
+          if (a.time && !/^\d{1,2}:\d{2}$/.test(a.time)) throw new Error('time 要写成 HH:MM')
+          const s = (x.sends || []).find((y: any) => y.companyId === a.companyId)
+          if (!s) throw new Error(`「${x.name}」里还没有发给 ${coName(a.companyId)} 的记录，先用 add_send 记发包`)
+          s.log = [...(s.log || []), { id: newId(), date: a.date || new Date().toISOString().slice(0, 10), ...(a.time ? { time: a.time.padStart(5, '0') } : {}), dir: a.direction, channel: a.channel || '', content: String(a.content).trim() }]
+          return `记往来：「${x.name}」${coName(a.companyId)}（${a.direction === '对方' ? '对方来信' : '我方回复'}）`
+        })
+    },
+    {
       name: 'add_quote',
       write: true,
       description:
