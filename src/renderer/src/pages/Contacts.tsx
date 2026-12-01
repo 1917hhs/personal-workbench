@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { api, uid, useApp, useRemember } from '../lib'
-import { Empty, Modal, Tabs } from '../ui'
+import { Empty, LazyList, Modal, Tabs } from '../ui'
 import Companies, { Avatar, CompanyPicker, Copyable, statusCls } from './Companies'
 
 export function ContactDialog({ contact, onClose, onSaved, companyId }: { contact?: any; onClose: () => void; onSaved?: (c: any) => void; companyId?: string }) {
@@ -90,12 +90,15 @@ function People({ focusId }: { focusId?: string }) {
   const [sel, setSel] = useState<string | null>(focusId || null)
   useRemember({ contactId: sel || undefined, companyId: undefined })
   const [onlyPrimary, setOnlyPrimary] = useState(false)
-  const coName = (c: any) => companies.find((x) => x.id === c.companyId)?.name || c.org || ''
+  // 单位按 id / 名称建索引：联系人、单位都上千条时，逐条 find 会变成几千万次比较
+  const coById = useMemo(() => new Map(companies.map((x) => [x.id, x])), [companies])
+  const coByName = useMemo(() => new Map(companies.map((x) => [x.name, x])), [companies])
+  const coName = (c: any) => coById.get(c.companyId)?.name || c.org || ''
 
   const list = useMemo(() => {
     const has = (s: any) => String(s || '').toLowerCase().includes(q.trim().toLowerCase())
     return contacts.filter((c) => (!onlyPrimary || c.primary) && (!q || has(c.name) || has(coName(c)) || has(c.title) || has(c.phone) || has(c.email) || (c.tags || []).some(has)))
-  }, [contacts, companies, q, onlyPrimary])
+  }, [contacts, coById, q, onlyPrimary])
 
   // 按单位归类
   const groups = useMemo(() => {
@@ -108,10 +111,10 @@ function People({ focusId }: { focusId?: string }) {
     return [...m.entries()]
       .map(([k, cs]) => [k, [...cs].sort((a, b) => Number(!!b.primary) - Number(!!a.primary) || a.name.localeCompare(b.name, 'zh-CN'))] as [string, any[]])
       .sort((a, b) => (a[0] === '未绑定单位' ? 1 : b[0] === '未绑定单位' ? -1 : a[0].localeCompare(b[0], 'zh-CN')))
-  }, [list])
+  }, [list, coById])
 
   const cur = contacts.find((c) => c.id === sel)
-  const curCo = cur && companies.find((x) => x.id === cur.companyId)
+  const curCo = cur && coById.get(cur.companyId)
   const curProjects = cur ? projects.filter((p) => (p.contacts || []).some((x: any) => x.contactId === cur.id)) : []
 
   const remove = async (c: any) => {
@@ -139,8 +142,9 @@ function People({ focusId }: { focusId?: string }) {
         <div className="people-wrap">
           <div className="card people-list">
             {groups.length === 0 && <div className="faint" style={{ padding: 16 }}>没有符合条件的联系人</div>}
-            {groups.map(([org, cs]) => {
-              const co = companies.find((x) => x.name === org)
+            <LazyList items={groups} itemKey={(g) => g[0]} resetKey={q + onlyPrimary} mustIndex={sel ? groups.findIndex((g) => g[1].some((c) => c.id === sel)) : -1}>
+              {([org, cs]) => {
+              const co = coByName.get(org)
               return (
                 <div key={org} className="people-group">
                   <div className="people-group-head">
@@ -172,7 +176,8 @@ function People({ focusId }: { focusId?: string }) {
                   ))}
                 </div>
               )
-            })}
+              }}
+            </LazyList>
           </div>
           <div className="card people-detail">
             {!cur ? (

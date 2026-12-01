@@ -27,9 +27,12 @@
     "@tiptap/react": "^2.27.3",
     "@tiptap/starter-kit": "^2.27.3",
     "chokidar": "^3.6.0",
+    "fflate": "^0.8.3",
     "leaflet": "^1.9.4",
     "mammoth": "^1.8.0",
+    "node-unrar-js": "^2.0.2",
     "sherpa-onnx-node": "^2.0.3",
+    "unpdf": "^2.2.3",
     "xlsx": "^0.18.5"
   },
   "devDependencies": {

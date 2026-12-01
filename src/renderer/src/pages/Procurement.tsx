@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { daysBetween, useApp, ymd } from '../lib'
-import { Tabs } from '../ui'
+import { LazyList, Tabs } from '../ui'
 import { toUsd } from './Inquiries'
 import { statusCls } from './Companies'
 
@@ -24,7 +24,10 @@ export default function ProcurementCard() {
   const { inquiries, companies, projects } = data
   const [tab, setTab] = useState<'inq' | 'price' | 'sup'>('inq')
   const today = ymd()
-  const coName = (id: string) => companies.find((c) => c.id === id)?.name || '?'
+  const coById = useMemo(() => new Map(companies.map((c) => [c.id, c.name])), [companies])
+  const coName = (id: string) => coById.get(id) || '?'
+  // 每条询价的最低价只算一次（要排序回价，询价多时每次重画都算一遍很慢）
+  const low = useMemo(() => new Map(inquiries.map((x) => [x.id, lowest(x)])), [inquiries])
 
   // 询价按项目分组，进行中的在前
   const groups = useMemo(() => {
@@ -56,7 +59,7 @@ export default function ProcurementCard() {
   const byDisc = useMemo(() => {
     const m = new Map<string, { disc: string; n: number; best: any; inq: any }>()
     for (const x of inquiries) {
-      const b = lowest(x)
+      const b = low.get(x.id)
       if (!b) continue
       const d = x.discipline || '未分专业'
       const cur = m.get(d)
@@ -68,7 +71,7 @@ export default function ProcurementCard() {
       }
     }
     return [...m.values()]
-  }, [inquiries])
+  }, [inquiries, low])
 
   // 供应商分布
   const sups = companies.filter((c) => c.unitType === '供应商')
@@ -111,7 +114,7 @@ export default function ProcurementCard() {
         {tab === 'inq' && (
           <>
             {groups.length === 0 && <div className="faint">还没有询价。在「询价」里按项目、专业新建。</div>}
-            {groups.map((g) => (
+            <LazyList items={groups} step={25} itemKey={(g) => g.pid || 'none'}>{(g) => (
               <div key={g.pid || 'none'} className="proc-group">
                 <div className="proc-group-head">
                   <span className={g.pid ? 'click' : ''} onClick={() => g.pid && go({ page: 'project', projectId: g.pid, tab: 'detail' })}>{g.name}</span>
@@ -120,7 +123,7 @@ export default function ProcurementCard() {
                 {g.list.map((x) => {
                   const sends = x.sends || []
                   const replied = sends.filter((s: any) => s.status === '已回价').length
-                  const b = lowest(x)
+                  const b = low.get(x.id)
                   const left = x.deadline ? daysBetween(today, x.deadline) : null
                   const active = ['编制中', '询价中', '比价中'].includes(x.status)
                   return (
@@ -142,7 +145,7 @@ export default function ProcurementCard() {
                   )
                 })}
               </div>
-            ))}
+            )}</LazyList>
           </>
         )}
 

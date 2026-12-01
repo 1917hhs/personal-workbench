@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { addDays, api, clip, daysBetween, endOfWeek, FileLink, joinPath, navOfPath, normPath, uid, useApp, ymd } from '../lib'
-import { ask, Empty, Tabs } from '../ui'
+import { ask, Empty, LazyList, Tabs } from '../ui'
 import TodoCalendar from './TodoCalendar'
 import RefPicker, { RefAttrs } from './RefPicker'
 
@@ -464,9 +464,7 @@ export default function Todos() {
                   <div className="todo-group-head" style={{ color }}>
                     {name} <span className="faint">{items.length}</span>
                   </div>
-                  {items.slice(0, name.endsWith('完成') ? 200 : undefined).map((t) => (
-                    <TodoRow key={t.id} t={t} />
-                  ))}
+                  <LazyList items={items} step={100} resetKey={view}>{(t) => <TodoRow t={t} />}</LazyList>
                 </div>
               ) : null
             )}

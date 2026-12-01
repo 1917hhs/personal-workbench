@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, AppCtx, AppData, Ctx, errMsg, flushers, Nav, stageOf, useApp as useAppCtx, ymd } from './lib'
-import { AskHost, Modal } from './ui'
+import { AskHost, Modal, PageBoundary } from './ui'
 import Home from './pages/Home'
 import Projects from './pages/Projects'
 import ProjectView from './pages/ProjectView'
@@ -322,6 +322,7 @@ export default function App() {
           </div>
         </aside>
         <main className="main" ref={mainRef}>
+          <PageBoundary key={nav.page + (nav.projectId || '') + (nav.inquiryId || '')} name={nav.page}>
           {nav.page === 'home' && <Home />}
           {nav.page === 'projects' && <Projects />}
           {nav.page === 'project' && nav.projectId && <ProjectView key={nav.projectId + (nav.tab || '') + (nav.select || '')} id={nav.projectId} select={nav.select} tab={nav.tab} />}
@@ -334,6 +335,7 @@ export default function App() {
           {nav.page === 'map' && <MapPage key={nav.projectId || ''} focusId={nav.projectId} />}
           {nav.page === 'inquiries' && <Inquiries key={nav.inquiryId || ''} focusId={nav.inquiryId} />}
           {nav.page === 'settings' && <Settings key={nav.settingsSection || ''} section={nav.settingsSection} />}
+          </PageBoundary>
         </main>
       </div>
       {searchOpen && <SearchDialog onClose={() => setSearchOpen(false)} />}
@@ -362,19 +364,24 @@ export default function App() {
 function SearchDialog({ onClose }: { onClose: () => void }) {
   const { go } = useAppCtx()
   const [q, setQ] = useState('')
-  const [r, setR] = useState<any>({ projects: [], todos: [], files: [], notes: [], contacts: [], library: [], pages: [], flows: [] })
+  const [r, setR] = useState<any>({ projects: [], todos: [], files: [], notes: [], contacts: [], library: [], pages: [], flows: [], companies: [], inquiries: [] })
   const { data } = useAppCtx()
   useEffect(() => {
-    const t = setTimeout(() => api.call('search', q).then(setR), 120)
-    return () => clearTimeout(t)
+    // 打字快时，先发出的搜索可能后回来：只用最后一次的结果
+    let stale = false
+    const t = setTimeout(() => api.call('search', q).then((x: any) => !stale && setR(x)), 120)
+    return () => {
+      stale = true
+      clearTimeout(t)
+    }
   }, [q])
   const pick = (n: Nav) => {
     go(n)
     onClose()
   }
-  const total = r.projects.length + r.todos.length + r.files.length + r.notes.length + r.contacts.length + r.library.length + r.pages.length + (r.flows?.length || 0)
+  const total = r.projects.length + r.todos.length + r.files.length + r.notes.length + r.contacts.length + r.library.length + r.pages.length + (r.flows?.length || 0) + (r.companies?.length || 0) + (r.inquiries?.length || 0)
   return (
-    <Modal title="搜索项目、文件、备注、待办" onClose={onClose} width={640}>
+    <Modal title="搜索项目、文件、单位、询价、备注、待办" onClose={onClose} width={640}>
       <input autoFocus className="input search-input" placeholder="输入关键词…" value={q} onChange={(e) => setQ(e.target.value)} />
       {q && total === 0 && <div className="empty">没有找到相关内容</div>}
       {r.projects.length > 0 && <div className="sr-group">项目</div>}
@@ -382,6 +389,20 @@ function SearchDialog({ onClose }: { onClose: () => void }) {
         <button key={p.id} className="sr-item" onClick={() => pick({ page: 'project', projectId: p.id })}>
           {p.name}
           <span className="faint">{[p.code, p.client].filter(Boolean).join(' · ')}</span>
+        </button>
+      ))}
+      {r.inquiries?.length > 0 && <div className="sr-group">询价</div>}
+      {(r.inquiries || []).map((x: any) => (
+        <button key={x.id} className="sr-item" onClick={() => pick({ page: 'inquiries', inquiryId: x.id })}>
+          {x.name}
+          <span className="faint">{x.sub}</span>
+        </button>
+      ))}
+      {r.companies?.length > 0 && <div className="sr-group">单位与供应商</div>}
+      {(r.companies || []).map((x: any) => (
+        <button key={x.id} className="sr-item" onClick={() => pick({ page: 'contacts', companyId: x.id })}>
+          {x.name}
+          <span className="faint">{x.sub}</span>
         </button>
       ))}
       {r.files.length > 0 && <div className="sr-group">文件</div>}

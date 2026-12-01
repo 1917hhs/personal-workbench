@@ -16,4 +16,9 @@ for (const k of ['confirm', 'alert'] as const) {
   }
 }
 
+// 没接住的错误（事件处理、异步调用里抛的）记进错误日志
+const report = (where: string, e: any) => w.api?.send('log:error', where, String(e?.stack || e?.message || e))
+window.addEventListener('error', (e) => report('界面错误', e.error || e.message))
+window.addEventListener('unhandledrejection', (e) => report('界面异步错误', e.reason))
+
 createRoot(document.getElementById('root')!).render(<App />)

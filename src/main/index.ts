@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, net, protocol, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, net, protocol, shell } from 'electron'
 import { extname, join } from 'path'
 import fs from 'fs'
 import { Readable } from 'stream'
@@ -7,6 +7,10 @@ import { Store } from './store'
 import { registerIpc } from './ipc'
 import { migrateCompanyFiles, organizeQuoteFiles, repairInquiryPaths } from './procure'
 import { mediaAbs } from './memo'
+import { errorLogPath, logError, readErrorLog } from './errlog'
+
+process.on('uncaughtException', (e) => logError('主进程异常', e))
+process.on('unhandledRejection', (e) => logError('主进程异步错误', e))
 
 // lf://file/?p=<绝对路径>：让界面能显示本地图片、PDF、视频
 protocol.registerSchemesAsPrivileged([
@@ -77,6 +81,11 @@ function createWindow() {
     setTimeout(done, 3000)
     win.webContents.send('app:before-close')
   })
+  // 界面进程崩溃（内存不够、显卡驱动等）：记下来，自动重新载入，不留一个白窗口
+  win.webContents.on('render-process-gone', (_e, d) => {
+    logError('界面进程退出', d.reason + ' ' + d.exitCode)
+    if (d.reason !== 'clean-exit' && win && !win.isDestroyed()) setTimeout(() => win?.webContents.reload(), 500)
+  })
   win.on('closed', () => (win = null))
 }
 
@@ -117,7 +126,21 @@ app.whenReady().then(() => {
     }
     return net.fetch(pathToFileURL(p).toString())
   })
-  store = new Store()
+  ipcMain.on('log:error', (_e, where: string, text: string) => logError(String(where), String(text)))
+  ipcMain.handle('log:read', () => readErrorLog())
+  ipcMain.handle('log:reveal', () => {
+    if (!fs.existsSync(errorLogPath())) logError('（日志创建）', '还没有错误记录')
+    shell.showItemInFolder(errorLogPath())
+  })
+  try {
+    store = new Store()
+  } catch (e) {
+    // 数据文件夹打不开（盘符不在、没权限）：说清楚再退出，不要悄悄崩掉
+    logError('启动失败', e)
+    dialog.showErrorBox('个人工作台启动失败', '读取数据文件夹时出错：' + String((e as any)?.message || e) + '\n\n如果数据放在移动硬盘或网盘里，请先确认它已连接，再重新打开。')
+    app.quit()
+    return
+  }
   try {
     repairInquiryPaths(store)
   } catch (e) {

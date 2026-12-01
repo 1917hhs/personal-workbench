@@ -722,7 +722,11 @@ tr.drop-row.over td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
 .fnode-glabel { font-size: 12px; color: #0f766e; font-weight: 600; padding: 4px 8px; }
 .fnode.sel { outline: 2px solid var(--accent); outline-offset: 2px; }
 .fnode-label { overflow: hidden; text-overflow: ellipsis; line-height: 1.25; }
-.fnode-badges { position: absolute; left: 50%; top: 100%; transform: translate(-50%, 4px); display: flex; gap: 6px; white-space: nowrap; font-size: 10.5px; font-weight: 400; color: var(--text-2); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 0 7px; pointer-events: none; }
+.fnode-badges { position: absolute; left: 50%; top: 100%; transform: translate(-50%, 4px); display: flex; gap: 6px; white-space: nowrap; overflow: hidden; font-size: 10.5px; font-weight: 400; color: var(--text-2); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 0 7px; pointer-events: none; }
+.fnode-badges > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; flex-shrink: 1; }
+.fnode-badges > .fb-a { flex-shrink: 0; }
+.fnode-badges > .fb-p { min-width: 4.5em; }
+.fnode-badges > .fb-d { flex-shrink: 6; }
 .fnode-resize { position: absolute; right: -5px; bottom: -5px; width: 10px; height: 10px; background: var(--accent); border-radius: 2px; cursor: nwse-resize; }
 .fnode-link { position: absolute; right: -7px; top: 50%; width: 12px; height: 12px; margin-top: -6px; border-radius: 50%; background: var(--panel); border: 2px solid #14a89a; cursor: crosshair; opacity: 0; transition: opacity 0.12s; }
 .fnode:hover .fnode-link, .fnode.sel .fnode-link { opacity: 1; }
@@ -984,3 +988,11 @@ tr.drop-row.over td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
 .lock-dlg p { margin: 0 0 8px; line-height: 1.6; }
 .lock-dlg ul { margin: 0 0 12px; padding-left: 20px; line-height: 1.7; font-size: 13px; }
 .lock-dlg .field label { display: block; font-size: 12px; color: var(--text-2); margin-bottom: 4px; }
+/* 长列表分批显示：底部的「还有 N 条」 */
+.lazy-more { padding: 10px 12px; text-align: center; font-size: 12px; color: var(--text-3); cursor: pointer; }
+.lazy-more:hover { color: var(--accent); }
+
+/* 页面出错时的提示、错误日志 */
+.page-crash { max-width: 640px; margin: 60px auto; padding: 20px 24px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.page-crash h3 { margin: 0 0 6px; color: var(--danger); }
+.page-crash pre, .err-log { white-space: pre-wrap; word-break: break-all; font-size: 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 10px; margin: 12px 0; max-height: 360px; overflow: auto; }

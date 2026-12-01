@@ -274,7 +274,7 @@ export const stripHtml = (h: string) =>
 
 export function searchAll(store: Store, query: string) {
   const q = (query || '').trim().toLowerCase()
-  if (!q) return { projects: [], todos: [], files: [], notes: [], contacts: [], library: [], pages: [], flows: [] }
+  if (!q) return { projects: [], todos: [], files: [], notes: [], contacts: [], library: [], pages: [], flows: [], companies: [], inquiries: [] }
   const has = (s: any) => String(s || '').toLowerCase().includes(q)
   const projects = store.projects.filter((p) => has(p.name) || has(p.code) || has(p.client) || has(p.location) || has(p.description)).slice(0, 10)
   const todos = store.todos.filter((t) => has(t.title) || has(t.note)).slice(0, 10)
@@ -291,6 +291,15 @@ export function searchAll(store: Store, query: string) {
       if (m.note && has(m.note)) notes.push({ projectId: p.id, projectName: p.name, rel, note: m.note })
     }
   }
+  // 单位：中英文名、产品、专业、城市；询价：名称、专业、项目、范围
+  const companies = store.companies
+    .filter((c) => has(c.name) || has(c.enName) || has(c.shortName) || has(c.products) || has(c.city) || (c.specialties || []).some(has))
+    .slice(0, 10)
+    .map((c) => ({ id: c.id, name: c.name, sub: [c.unitType, c.category, (c.specialties || []).slice(0, 3).join('、'), c.city].filter(Boolean).join(' · ') }))
+  const inquiries = store.inquiries
+    .filter((x) => has(x.name) || has(x.discipline) || has(x.projectName) || has(x.scope))
+    .slice(0, 10)
+    .map((x) => ({ id: x.id, name: x.name, sub: [x.status, x.projectName || store.projects.find((p) => p.id === x.projectId)?.name, x.deadline && '截止 ' + x.deadline].filter(Boolean).join(' · ') }))
   const library = store.library.filter((x) => has(x.name) || has(x.code) || has(x.note) || (x.tags || []).some(has)).slice(0, 10)
   const pages = listPages(store)
     .filter((p) => !p.deletedAt)
@@ -309,5 +318,5 @@ export function searchAll(store: Store, query: string) {
       const i = text.toLowerCase().indexOf(q)
       return { id: f.id, name: f.name || '未命名流程', snippet: i >= 0 ? text.slice(Math.max(0, i - 15), i + 40).trim() : '' }
     })
-  return { projects, todos, files, notes: notes.slice(0, 20), contacts, library, pages, flows }
+  return { projects, todos, files, notes: notes.slice(0, 20), contacts, library, pages, flows, companies, inquiries }
 }

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { addDays, ymd, useApp } from '../lib'
+import { LazyList } from '../ui'
 import { nextDue, PRIORITIES, QuickAdd, REPEATS, setTodoDone, TodoRow } from './Todos'
 
 // 待办日历：按月 / 按周看每天的待办。勾选完成、拖到别的日子改日期、点某天在右侧看当天明细并添加。
@@ -211,11 +212,11 @@ export default function TodoCalendar({ todos }: { todos: any[] }) {
             <div className="todo-group-head" style={{ color: 'var(--danger)' }}>
               已逾期 <span className="faint">{overdue.length}</span>
             </div>
-            {overdue.map((t) => (
-              <div key={t.id} {...dragProps(t)}>
+            <LazyList items={overdue} step={100}>{(t) => (
+              <div {...dragProps(t)}>
                 <TodoRow t={t} stacked />
               </div>
-            ))}
+            )}</LazyList>
           </div>
         )}
         <div className="todo-group">
@@ -240,11 +241,11 @@ export default function TodoCalendar({ todos }: { todos: any[] }) {
               未安排时间 <span className="faint">{unplanned.length}</span>
               <span className="faint" style={{ fontWeight: 400, fontSize: 11, marginLeft: 6 }}>拖到日历上安排</span>
             </summary>
-            {unplanned.map((t) => (
-              <div key={t.id} {...dragProps(t)}>
+            <LazyList items={unplanned} step={100}>{(t) => (
+              <div {...dragProps(t)}>
                 <TodoRow t={t} stacked />
               </div>
-            ))}
+            )}</LazyList>
           </details>
         )}
       </div>

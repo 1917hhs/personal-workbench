@@ -1,4 +1,66 @@
-import { ReactNode, useEffect, useRef, useState } from 'react'
+import { Component, Fragment, ReactNode, useEffect, useRef, useState } from 'react'
+
+/**
+ * 页面出错时只坏这一页：显示出错信息和「重新显示」，左边导航照常能用，错误记进错误日志。
+ * （没有它的话，一个页面里的小错误会让整个窗口白屏）
+ */
+export class PageBoundary extends Component<{ children: ReactNode; name: string }, { err: Error | null }> {
+  state = { err: null as Error | null }
+  static getDerivedStateFromError(err: Error) {
+    return { err }
+  }
+  componentDidCatch(err: Error, info: { componentStack?: string | null }) {
+    ;(window as any).api?.send('log:error', '界面「' + this.props.name + '」', String(err?.stack || err) + '\n组件：' + String(info?.componentStack || '').slice(0, 1500))
+  }
+  render() {
+    if (!this.state.err) return this.props.children
+    return (
+      <div className="page-crash">
+        <h3>这个页面出错了</h3>
+        <div className="faint">数据没有丢，左边的其他页面照常能用。错误已经记进「设置 → 存储位置 → 错误日志」。</div>
+        <pre>{String(this.state.err?.message || this.state.err)}</pre>
+        <button className="btn primary" onClick={() => this.setState({ err: null })}>重新显示</button>
+      </div>
+    )
+  }
+}
+
+/**
+ * 长列表分批显示：先画前 step 条，滚到底（或点「再显示」）再加一批，几千条也不卡。
+ * mustIndex：必须画出来的那一条（选中的、要定位到的），保证「返回」「跳转」时能找到它。
+ * resetKey 变了（换了筛选条件）就回到第一批。
+ */
+export function LazyList<T>(props: { items: T[]; children: (x: T, i: number) => ReactNode; step?: number; mustIndex?: number; resetKey?: string; itemKey?: (x: T, i: number) => string }) {
+  const step = props.step || 150
+  const [limit, setLimit] = useState(step)
+  const ref = useRef<HTMLDivElement>(null)
+  const last = useRef(props.resetKey)
+  if (last.current !== props.resetKey) {
+    last.current = props.resetKey
+    if (limit !== step) setLimit(step)
+  }
+  const need = Math.max(limit, props.mustIndex != null && props.mustIndex >= 0 ? props.mustIndex + 20 : 0)
+  const rest = props.items.length - need
+  useEffect(() => {
+    const el = ref.current
+    if (!el || rest <= 0) return
+    const io = new IntersectionObserver((es) => es.some((e) => e.isIntersecting) && setLimit((n) => Math.max(n, need) + step), { rootMargin: '400px' })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [rest, need, step])
+  return (
+    <>
+      {props.items.slice(0, need).map((x, i) => (
+        <Fragment key={props.itemKey ? props.itemKey(x, i) : (x as any)?.id ?? i}>{props.children(x, i)}</Fragment>
+      ))}
+      {rest > 0 && (
+        <div ref={ref} className="lazy-more" onClick={() => setLimit(need + step)}>
+          还有 {rest} 条，滚动或点这里继续显示
+        </div>
+      )}
+    </>
+  )
+}
 
 export function Modal(props: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; width?: number }) {
   useEffect(() => {

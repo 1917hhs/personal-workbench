@@ -12,6 +12,8 @@ import { afterProjectRename, assertNotRoot, assertUnlocked, hidePatterns, norm, 
 import { listPages, purgePage, savePage } from './kb'
 import { refsWarning, renameProjectRefs } from './memo'
 import { flowSteps, flowText } from './flow'
+import { ARCHIVE_EXT, archiveListing, extractEntry, listArchive } from './archive'
+import { logError } from './errlog'
 import { importToLibrary, libAbs } from './library'
 import { getProfile, profileMarkdown, revertChange, saveSection } from './profile'
 import { afterQuote, companyStats, INQ_STATUS, latestQuotes, normName, organizeQuoteFiles, QUOTE_FIELDS, SEND_STATUS, storeInquiryFiles, TAX, toUsd, validToFrom } from './procure'
@@ -62,6 +64,38 @@ function logPath(store: Store) {
   return path.join(store.dataDir, 'ai-log.json')
 }
 
+/**
+ * 调用工具前按 inputSchema 检查参数：缺了必填的、类型明显不对（该是文本却传了对象等）就直接说清楚，
+ * 免得工具内部报「Cannot read properties of undefined」这种看不懂的错。只查第一层，数组只查是不是数组。
+ */
+export function checkArgs(schema: any, args: any): string | null {
+  if (!args || typeof args !== 'object' || Array.isArray(args)) return '参数应该是一个对象'
+  const props = schema?.properties || {}
+  for (const k of schema?.required || []) {
+    const v = args[k]
+    if (v === undefined || v === null || (props[k]?.type === 'string' && String(v).trim() === '')) return `缺少必填参数 ${k}`
+  }
+  const typeOf = (v: any) => (Array.isArray(v) ? 'array' : v === null ? 'null' : typeof v)
+  const label: Record<string, string> = { string: '文本', number: '数字', boolean: 'true / false', array: '数组', object: '对象' }
+  for (const [k, v] of Object.entries(args)) {
+    const want = props[k]?.type
+    if (!want || v === undefined || v === null) continue
+    const got = typeOf(v)
+    if (want === got) continue
+    // "12" 当数字、数字当文本都可以，顺手转成要的类型
+    if (want === 'number' && got === 'string' && v !== '' && isFinite(Number(v))) {
+      args[k] = Number(v)
+      continue
+    }
+    if (want === 'string' && (got === 'number' || got === 'boolean')) {
+      args[k] = String(v)
+      continue
+    }
+    return `参数 ${k} 应该是${label[want] || want}，收到的是${label[got] || got}`
+  }
+  return null
+}
+
 /** 记一条写操作：通知界面刷新、弹提示，并保存撤销方法（撤销只在本次运行期间有效） */
 function record(store: Store, tool: string, summary: string, undo?: () => Promise<void> | void) {
   const a: Action = { id: newId(), time: new Date().toISOString(), tool, summary, canUndo: !!undo }
@@ -87,10 +121,25 @@ export async function undoAiAction(store: Store, id: string) {
 }
 
 // ---------- 文本提取 ----------
-async function extractText(abs: string, max: number) {
+async function extractText(abs: string, max: number, inner?: string): Promise<string> {
   const e = extOf(abs)
+  if (ARCHIVE_EXT.includes(e)) {
+    if (!inner) return archiveListing(await listArchive(abs))
+    const tmp = await extractEntry(abs, inner)
+    try {
+      return await extractText(tmp, max)
+    } finally {
+      fs.rmSync(path.dirname(tmp), { recursive: true, force: true })
+    }
+  }
   let text = ''
-  if (['txt', 'md', 'csv', 'json', 'xml', 'log', 'ini', 'yaml', 'yml', 'geojson', 'html', 'htm'].includes(e)) {
+  if (e === 'pdf') {
+    const { extractText: pdfText, getDocumentProxy } = await import('unpdf')
+    const pdf = await getDocumentProxy(new Uint8Array(fs.readFileSync(abs)))
+    const r = await pdfText(pdf, { mergePages: false })
+    text = (r.text as string[]).map((t, i) => `--- 第 ${i + 1} 页 ---\n${t}`).join('\n\n')
+    if (!text.replace(/--- 第 \d+ 页 ---/g, '').trim()) return `（这个 PDF 有 ${r.totalPages} 页，但提取不到文字，可能是扫描件。可以让用户在个人工作台里打开查看。）`
+  } else if (['txt', 'md', 'csv', 'json', 'xml', 'log', 'ini', 'yaml', 'yml', 'geojson', 'html', 'htm'].includes(e)) {
     text = fs.readFileSync(abs, 'utf8').replace(/^﻿/, '')
   } else if (e === 'docx') {
     text = (await mammoth.extractRawText({ path: abs })).value
@@ -302,13 +351,18 @@ function tools(store: Store): Tool[] {
     },
     {
       name: 'read_file',
-      description: '读取项目里一个文件的文字内容。支持 txt、md、csv、json、docx（Word）、xlsx/xls（Excel，按工作表转成 CSV）。PDF、图纸、图片只返回文件信息。',
-      inputSchema: obj({ projectId: str, path: { ...str, description: '相对项目文件夹的路径' }, maxChars: { type: 'number', description: '最多返回多少字，默认 20000' } }, ['projectId', 'path']),
-      run: ({ projectId, path: rel, maxChars = 20000 }) => extractText(abs(projectId, rel), Math.min(200000, maxChars))
+      description:
+        '读取项目里一个文件的文字内容。支持 txt、md、csv、json、docx（Word）、xlsx/xls（Excel，按工作表转成 CSV）、PDF（文字版，按页返回）。' +
+        'zip / rar 压缩包：不传 inner 返回包里的文件清单，传 inner（包内路径）读其中一个文件。图纸、图片、扫描件只返回文件信息。',
+      inputSchema: obj(
+        { projectId: str, path: { ...str, description: '相对项目文件夹的路径' }, inner: { ...str, description: '压缩包内的文件路径（只对 zip / rar 有用）' }, maxChars: { type: 'number', description: '最多返回多少字，默认 20000' } },
+        ['projectId', 'path']
+      ),
+      run: ({ projectId, path: rel, inner, maxChars = 20000 }) => extractText(abs(projectId, rel), Math.min(200000, maxChars), inner)
     },
     {
       name: 'search',
-      description: '全局搜索：项目、文件名、导图备注、待办、联系人、资料库、知识库正文。',
+      description: '全局搜索：项目、文件名、导图备注、待办、联系人、单位与供应商、询价、资料库、备忘录正文、工作流程。',
       inputSchema: obj({ query: str }, ['query']),
       run: ({ query }) => searchAll(store, query)
     },
@@ -355,12 +409,12 @@ function tools(store: Store): Tool[] {
     },
     {
       name: 'read_library_item',
-      description: '读取资料库里一份资料的文字内容（支持格式同 read_file）。',
-      inputSchema: obj({ id: str, maxChars: { type: 'number' } }, ['id']),
-      run: ({ id, maxChars = 20000 }) => {
+      description: '读取资料库里一份资料的文字内容（支持格式同 read_file，含 PDF；压缩包先列清单，再用 inner 读包里的文件）。',
+      inputSchema: obj({ id: str, inner: { ...str, description: '压缩包内的文件路径（只对 zip / rar 有用）' }, maxChars: { type: 'number' } }, ['id']),
+      run: ({ id, inner, maxChars = 20000 }) => {
         const x = store.library.find((i) => i.id === id)
         if (!x) throw new Error('找不到资料：' + id)
-        return extractText(libAbs(store, x), Math.min(200000, maxChars))
+        return extractText(libAbs(store, x), Math.min(200000, maxChars), inner)
       }
     },
     {
@@ -781,9 +835,11 @@ function tools(store: Store): Tool[] {
     },
     {
       name: 'get_flow',
-      description: '查看一个工作流程的完整步骤清单（按先后顺序）：每一步属于哪个分组、找谁审批（姓名、岗位，通讯录里有的附电话）、要交哪些附件（是否必交、模板文件）、时限、注意事项，以及下一步和走向下一步的条件。',
-      inputSchema: obj({ flowId: str }, ['flowId']),
-      run: ({ flowId }) => {
+      description:
+        '查看一个工作流程的完整步骤清单（按先后顺序）：每一步属于哪个分组、找谁审批（姓名、岗位，通讯录里有的附电话）、要交哪些附件（是否必交、模板文件）、时限、注意事项，以及下一步和走向下一步的条件。' +
+        '传 layout=true 时另外返回画布上的原始节点和连线（含坐标），改完可原样交给 save_flow 保存（节点 key 用原 id，id 不变）。',
+      inputSchema: obj({ flowId: str, layout: { type: 'boolean', description: '是否附带原始节点、连线和坐标' } }, ['flowId']),
+      run: ({ flowId, layout }) => {
         const f = store.flows.find((x) => x.id === flowId)
         if (!f) throw new Error('找不到流程：' + flowId + '。先用 list_flows 查')
         const who = (p: any) => {
@@ -793,10 +849,185 @@ function tools(store: Store): Tool[] {
         return {
           name: f.name || '',
           desc: f.desc || '',
-          steps: flowSteps(f).map((s) => ({ ...s, approvers: s.approvers.map(who), next: s.next.map((n) => ({ ...n, approvers: n.approvers.map(who) })) }))
+          steps: flowSteps(f).map((s) => ({ ...s, approvers: s.approvers.map(who), next: s.next.map((n) => ({ ...n, approvers: n.approvers.map(who) })) })),
+          ...(layout
+            ? {
+                nodes: (f.nodes || []).map(({ id, ...n }: any) => ({ key: id, ...n })),
+                edges: (f.edges || []).map((e: any) => ({ from: e.from, to: e.to, label: e.label || '', note: e.note || '' }))
+              }
+            : {})
         }
       }
-    },    {
+    },
+    {
+      name: 'save_flow',
+      write: true,
+      description:
+        '新建或整体替换一个工作流程图（传 flowId 就替换该流程的全部节点和连线，不传就新建）。只改某一步的审批人、附件、时限、说明，用 update_flow_step，不要整张重画。\n' +
+        '【推荐：按行列摆】节点给 col（列，0 起）和 row（行，0 起，全图统一编号），不用算坐标：每列宽 240、步骤默认 200×50；' +
+        'title 参数会在最上方画深色标题栏；sections 按行号范围自动画带名字的分组框（如 [{title:"编制", fromRow:0, toRow:3}]），分组之间自动留出间距。' +
+        '也可以直接给 x、y（像素，x 向右、y 向下）。\n' +
+        '节点 type：step = 步骤（算进步骤清单，默认），group = 分组框，title = 标题栏（深色 teal / 浅色 light）。step 的 color：空 = 白，blue 重点，green，amber 注意，red 风险，purple。\n' +
+        '连线是横竖折线：起止节点水平或竖直方向有重叠时走直线，否则拐一次弯。摆放时注意：同一列隔行相连会穿过中间的步骤；分支目标放在相邻列（左一列、同列、右一列）最清楚。连线 from / to 写节点 key，label 写条件（如「金额 ≥ 1000 万沙」），尽量短。\n' +
+        '审批人会显示在步骤下方：每步只写 1～2 个简短角色（如「项目负责人」），完整的会签名单写进 note。',
+      inputSchema: obj(
+        {
+          flowId: { ...str, description: '要替换的流程 id；新建时不传' },
+          name: str,
+          desc: str,
+          title: { ...str, description: '图最上方的标题栏文字（按行列摆时用）' },
+          sections: { type: 'array', items: obj({ title: str, fromRow: { type: 'number' }, toRow: { type: 'number' } }, ['title', 'fromRow', 'toRow']) },
+          nodes: {
+            type: 'array',
+            items: obj(
+              {
+                key: { ...str, description: '本次调用内唯一的节点代号，连线用它；用 get_flow(layout) 拿到的原 id 时保留该 id' },
+                type: { type: 'string', enum: ['step', 'group', 'title'] },
+                col: { type: 'number' },
+                row: { type: 'number' },
+                span: { type: 'number', description: '按行列摆时横跨几列，默认 1' },
+                x: { type: 'number' },
+                y: { type: 'number' },
+                w: { type: 'number' },
+                h: { type: 'number' },
+                label: str,
+                color: str,
+                approvers: { type: 'array', items: obj({ name: str, role: str }) },
+                attachments: { type: 'array', items: obj({ name: str, required: { type: 'boolean' }, note: str }) },
+                duration: str,
+                note: str
+              },
+              ['key']
+            )
+          },
+          edges: { type: 'array', items: obj({ from: str, to: str, label: str, note: str }, ['from', 'to']) }
+        },
+        ['name', 'nodes']
+      ),
+      run: (a) => {
+        const i = a.flowId ? store.flows.findIndex((x) => x.id === a.flowId) : -1
+        if (a.flowId && i < 0) throw new Error('找不到流程：' + a.flowId)
+        const before = i >= 0 ? structuredClone(store.flows[i]) : null
+        const oldIds = new Set((before?.nodes || []).map((n: any) => n.id))
+        const ids = new Map<string, string>()
+        const num = (v: any, d: number) => (Number.isFinite(Number(v)) ? Math.round(Number(v)) : d)
+        const list = Array.isArray(a.nodes) ? a.nodes : []
+        const sections = (Array.isArray(a.sections) ? a.sections : []).map((s: any) => ({ title: String(s.title || ''), from: num(s.fromRow, 0), to: num(s.toRow, 0) }))
+
+        // 行列 → 坐标：逐行往下排，分组开头留出组名的位置，分组结尾留出徽标和间距
+        const COLW = 240, NW = 200, NH = 50, ROWH = 100, PADX = 20
+        const gridded = list.filter((n: any) => n.col !== undefined || n.row !== undefined)
+        const maxRow = Math.max(-1, ...gridded.map((n: any) => num(n.row, 0)), ...sections.map((s) => s.to))
+        const maxCol = Math.max(0, ...gridded.map((n: any) => num(n.col, 0) + Math.max(1, num(n.span, 1)) - 1))
+        const W = PADX * 2 + maxCol * COLW + NW
+        const rowY: number[] = []
+        let y = a.title ? 60 : 0
+        for (let r = 0; r <= maxRow; r++) {
+          if (sections.some((s) => s.from === r)) y += 36
+          rowY[r] = y
+          y += ROWH
+          if (sections.some((s) => s.to === r)) y += 54 - (ROWH - NH)
+        }
+        const extra: any[] = []
+        if (a.title && gridded.length) extra.push({ key: '_title_' + newId(), type: 'title', x: 0, y: 0, w: W, h: 44, label: String(a.title), color: 'teal' })
+        for (const s of sections) {
+          if (rowY[s.from] === undefined || rowY[s.to] === undefined) continue
+          const top = rowY[s.from] - 36
+          extra.push({ key: '_sec_' + newId(), type: 'group', x: 0, y: top, w: W, h: rowY[s.to] + NH + 34 - top, label: s.title })
+        }
+
+        const people = (ps: any) => (Array.isArray(ps) ? ps : []).map((p: any) => ({ name: String(p?.name || ''), role: String(p?.role || '') })).filter((p: any) => p.name || p.role)
+        const atts = (xs: any) => (Array.isArray(xs) ? xs : []).map((x: any) => ({ name: String(x?.name || ''), required: !!x?.required, note: String(x?.note || ''), ...(x?.ref ? { ref: x.ref } : {}) })).filter((x: any) => x.name)
+        const nodes = [...extra, ...list].map((n: any) => {
+          const key = String(n.key || '')
+          if (!key || ids.has(key)) throw new Error('节点 key 为空或重复：' + key)
+          const id = oldIds.has(key) ? key : newId()
+          ids.set(key, id)
+          const type = ['step', 'group', 'title'].includes(n.type) ? n.type : 'step'
+          const grid = n.col !== undefined || n.row !== undefined
+          const span = Math.max(1, num(n.span, 1))
+          return {
+            id,
+            type,
+            x: grid ? PADX + num(n.col, 0) * COLW : num(n.x, 0),
+            y: grid ? rowY[num(n.row, 0)] ?? 0 : num(n.y, 0),
+            w: Math.max(20, num(n.w, grid ? NW + (span - 1) * COLW : 120)),
+            h: Math.max(20, num(n.h, grid ? NH : 44)),
+            label: String(n.label || ''),
+            ...(n.color ? { color: String(n.color) } : {}),
+            approvers: people(n.approvers),
+            attachments: atts(n.attachments),
+            duration: String(n.duration || ''),
+            note: String(n.note || '')
+          }
+        })
+        // 分组框放最前面，画在最底层
+        nodes.sort((x: any, y: any) => Number(y.type === 'group') - Number(x.type === 'group'))
+        const edges = (Array.isArray(a.edges) ? a.edges : []).map((e: any) => {
+          const from = ids.get(String(e.from))
+          const to = ids.get(String(e.to))
+          if (!from || !to) throw new Error(`连线的节点不存在：${e.from} → ${e.to}`)
+          return { id: newId(), from, to, label: String(e.label || ''), approvers: [], attachments: [], note: String(e.note || '') }
+        })
+        const time = new Date().toISOString()
+        const name = String(a.name || '').trim() || '新流程'
+        const f = { ...(before || { id: newId(), createdAt: time }), name, desc: String(a.desc ?? before?.desc ?? ''), nodes, edges, updatedAt: time }
+        if (i >= 0) store.flows[i] = f
+        else store.flows.push(f)
+        store.save('flows')
+        record(store, 'save_flow', `${before ? '重画' : '新建'}流程图「${name}」`, () => {
+          store.flows = before ? store.flows.map((x) => (x.id === f.id ? before : x)) : store.flows.filter((x) => x.id !== f.id)
+          store.save('flows')
+        })
+        return { id: f.id, steps: flowSteps(f).length }
+      }
+    },
+    {
+      name: 'update_flow_step',
+      write: true,
+      description: '只改流程图里的一个步骤，不动版面：改名称、颜色、审批人、附件、时限、注意事项。step 填步骤 id 或步骤名称。approvers / attachments 传了就整体替换；appendNote 追加到注意事项末尾。',
+      inputSchema: obj(
+        {
+          flowId: str,
+          step: { ...str, description: '步骤 id 或名称' },
+          label: str,
+          color: str,
+          approvers: { type: 'array', items: obj({ name: str, role: str }) },
+          attachments: { type: 'array', items: obj({ name: str, required: { type: 'boolean' }, note: str }) },
+          duration: str,
+          note: { ...str, description: '替换注意事项' },
+          appendNote: str
+        },
+        ['flowId', 'step']
+      ),
+      run: (a) => {
+        const i = store.flows.findIndex((x) => x.id === a.flowId)
+        if (i < 0) throw new Error('找不到流程：' + a.flowId)
+        const before = structuredClone(store.flows[i])
+        const key = String(a.step || '').trim()
+        const steps = (before.nodes || []).filter((n: any) => (n.type || 'step') === 'step')
+        const hits = steps.filter((n: any) => n.id === key || (n.label || '').trim() === key)
+        if (hits.length !== 1) throw new Error(hits.length ? `有 ${hits.length} 个步骤叫「${key}」，请用步骤 id（get_flow 里有）` : '找不到步骤：' + key)
+        const f = structuredClone(before)
+        const n = f.nodes.find((x: any) => x.id === hits[0].id)
+        if (a.label !== undefined) n.label = String(a.label)
+        if (a.color !== undefined) n.color = String(a.color)
+        if (Array.isArray(a.approvers)) n.approvers = a.approvers.map((p: any) => ({ name: String(p?.name || ''), role: String(p?.role || '') })).filter((p: any) => p.name || p.role)
+        if (Array.isArray(a.attachments)) n.attachments = a.attachments.map((x: any) => ({ name: String(x?.name || ''), required: !!x?.required, note: String(x?.note || '') })).filter((x: any) => x.name)
+        if (a.duration !== undefined) n.duration = String(a.duration)
+        if (a.note !== undefined) n.note = String(a.note)
+        if (a.appendNote) n.note = [n.note, String(a.appendNote)].filter(Boolean).join('\n')
+        f.updatedAt = new Date().toISOString()
+        store.flows[i] = f
+        store.save('flows')
+        record(store, 'update_flow_step', `修改流程「${f.name}」的步骤「${n.label}」`, () => {
+          store.flows = store.flows.map((x) => (x.id === before.id ? before : x))
+          store.save('flows')
+        })
+        return '已修改'
+      }
+    },
+    {
       name: 'list_inquiries',
       description: '列出询价（一条询价 = 一个项目的一个专业包）。返回所属项目、专业、状态、币种、回价截止、发包家数、回价家数、目前最低价。可按项目、状态、关键词筛选。',
       inputSchema: obj({ projectId: str, status: { ...str, description: INQ_STATUS.join(' / ') }, query: str }),
@@ -1160,9 +1391,14 @@ async function handleRpc(store: Store, msg: any) {
         return ok({ content: [{ type: 'text', text: exists ? '个人工作台当前是只读权限，不能执行写入操作。请让用户在「设置 → 智能体（AI）」里改为「可读写」。' : '没有这个工具：' + msg.params?.name }], isError: true })
       }
       try {
-        const r = await t.run(msg.params?.arguments || {})
+        const args = msg.params?.arguments || {}
+        const bad = checkArgs(t.inputSchema, args)
+        if (bad) return ok({ content: [{ type: 'text', text: `参数不对（${t.name}）：${bad}` }], isError: true })
+        const r = await t.run(args)
         return ok({ content: [{ type: 'text', text: typeof r === 'string' ? r : JSON.stringify(r, null, 2) }] })
       } catch (e: any) {
+        // 「找不到…」这类正常提示不记；代码里的意外错误记进错误日志，带上参数方便排查
+        if (e instanceof TypeError || e instanceof RangeError || e instanceof SyntaxError) logError('AI 工具 ' + t.name, String(e?.stack || e) + '\n参数：' + JSON.stringify(msg.params?.arguments || {}).slice(0, 1500))
         return ok({ content: [{ type: 'text', text: '出错了：' + String(e?.message || e) }], isError: true })
       }
     }

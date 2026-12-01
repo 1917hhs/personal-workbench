@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, clip, errMsg, extOf, fmtSize, uid, useApp, useRemember, refWarn } from '../lib'
-import { ask, ContextMenu, Empty, MenuItem } from '../ui'
+import { ask, ContextMenu, Empty, MenuItem, LazyList } from '../ui'
 import { FileBadge } from './MindMap'
 import { Preview } from './ProjectView'
 
@@ -227,8 +227,8 @@ export default function Library({ focusId }: { focusId?: string }) {
           ) : list.length === 0 ? (
             <Empty title="没有符合条件的资料" />
           ) : (
-            list.map((x) => (
-              <div key={x.id} className={'lib-row' + (sel === x.id ? ' on' : '') + (missing.has(x.id) ? ' gone' : '')} onClick={() => setSel(x.id)} onDoubleClick={() => api.call('library:abs', x.id).then((p) => p && api.call('shell:openPath', p))}>
+            <LazyList items={list} mustIndex={sel ? list.findIndex((x) => x.id === sel) : -1}>{(x) => (
+              <div className={'lib-row' + (sel === x.id ? ' on' : '') + (missing.has(x.id) ? ' gone' : '')} onClick={() => setSel(x.id)} onDoubleClick={() => api.call('library:abs', x.id).then((p) => p && api.call('shell:openPath', p))}>
                 <FileBadge name={x.file} />
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div className="nm">
@@ -243,7 +243,7 @@ export default function Library({ focusId }: { focusId?: string }) {
                   </div>
                 </div>
               </div>
-            ))
+            )}</LazyList>
           )}
           <div className="faint" style={{ fontSize: 11, padding: '10px 4px' }}>共 {list.length} 份 · 拖入文件或文件夹即可导入 · ↑↓ 选择 · 回车打开</div>
         </div>

@@ -146,6 +146,55 @@ export function writeJsonAtomic(file: string, data: unknown) {
   }
 }
 
+/** 每类数据里「应该是列表」的字段（手改 JSON、同步冲突、老版本留下的 null 会让页面报错） */
+const ARRAY_FIELDS: Record<string, string[]> = {
+  projects: ['members', 'leads', 'contacts'],
+  contacts: ['tags'],
+  library: ['tags'],
+  companies: ['specialties', 'serviceCountries', 'docs', 'experience'],
+  inquiries: ['versions', 'sends', 'quotes'],
+  flows: ['nodes', 'edges'],
+  costs: ['packages', 'rateSets']
+}
+/** 「应该是文本」的字段 */
+const TEXT_FIELDS: Record<string, string[]> = {
+  projects: ['name'],
+  todos: ['title'],
+  contacts: ['name'],
+  library: ['name'],
+  companies: ['name'],
+  inquiries: ['name'],
+  flows: ['name']
+}
+
+/**
+ * 读进来的数据做一遍容错：去掉不是对象的条目，没有 id 的补上，该是列表 / 文本的字段类型不对时纠正。
+ * 只纠正明显坏掉的，正常数据原样不动；纠正后的内容要等下次保存才写回文件。
+ */
+export function sanitize(kind: string, list: any[]) {
+  const arr = ARRAY_FIELDS[kind] || []
+  const txt = TEXT_FIELDS[kind] || []
+  return list
+    .filter((x) => x && typeof x === 'object' && !Array.isArray(x))
+    .map((x) => {
+      let y = x
+      const fix = (k: string, v: any) => {
+        if (y === x) y = { ...x }
+        y[k] = v
+      }
+      if (typeof x.id !== 'string' || !x.id) fix('id', x.id != null && x.id !== '' ? String(x.id) : 'fix' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8))
+      for (const k of arr) {
+        const v = x[k]
+        if (v == null) continue
+        if (!Array.isArray(v)) fix(k, typeof v === 'string' && v ? v.split(/[，,、]/).map((s) => s.trim()).filter(Boolean) : [])
+        else if (v.some((e: any) => e == null)) fix(k, v.filter((e: any) => e != null))
+      }
+      for (const k of txt) if (typeof x[k] !== 'string') fix(k, x[k] == null ? '' : String(x[k]))
+      if (kind === 'flows') for (const k of ['nodes', 'edges']) if (y[k] == null) fix(k, [])
+      return y
+    })
+}
+
 export type Kind = 'projects' | 'todos' | 'stickies' | 'settings' | 'contacts' | 'library' | 'focus' | 'companies' | 'inquiries' | 'flows' | 'costs'
 
 const KINDS: Kind[] = ['projects', 'todos', 'stickies', 'settings', 'contacts', 'library', 'focus', 'companies', 'inquiries', 'flows', 'costs']
@@ -260,7 +309,7 @@ export class Store {
     this.loadProblems = []
     const rd = (k: Kind) => {
       const v = readDataFile<any>(this.file(k + '.json'), [], this.loadProblems)
-      return Array.isArray(v) ? v : []
+      return Array.isArray(v) ? sanitize(k, v) : []
     }
     this.projects = rd('projects')
     this.todos = rd('todos')

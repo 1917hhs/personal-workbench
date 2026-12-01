@@ -602,10 +602,11 @@ function NodeBox({ n, sel, onDown, onResize, onLink }: { n: FNode; sel: boolean;
     >
       {n.type === 'group' ? <span className="fnode-glabel">{n.label}</span> : <span className="fnode-label">{n.label || (n.type === 'step' ? '（未命名）' : '')}</span>}
       {badges ? (
-        <div className="fnode-badges">
-          {people.length ? <span>👤 {people.length > 2 ? `${people.slice(0, 2).join('、')} 等${people.length}人` : people.join('、')}</span> : null}
-          {atts.length ? <span>📎 {atts.length}{req ? `（必交${req}）` : ''}</span> : null}
-          {n.duration ? <span>⏱ {n.duration}</span> : null}
+        // 宽度不超过步骤框太多，免得长名单、长时限压到旁边的步骤上（完整内容点开步骤在右边看）
+        <div className="fnode-badges" style={{ maxWidth: n.w + 40 }}>
+          {people.length ? <span className="fb-p">👤 {people.length > 2 ? `${people.slice(0, 2).join('、')} 等${people.length}人` : people.join('、')}</span> : null}
+          {atts.length ? <span className="fb-a">📎 {atts.length}{req ? `（必交${req}）` : ''}</span> : null}
+          {n.duration ? <span className="fb-d">⏱ {n.duration}</span> : null}
         </div>
       ) : null}
       {sel && <span className="fnode-resize" onPointerDown={(e) => onResize(e, n)} title="拖动改大小" />}

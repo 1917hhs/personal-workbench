@@ -675,6 +675,26 @@ function StorageSection() {
           数据已从旧位置复制过来：{data.migratedFrom}。确认这里一切正常后，旧位置的数据文件可以自己删除。
         </div>
       )}
+      <ErrorLog />
+    </>
+  )
+}
+
+/** 错误日志：软件里没接住的错误都记在这里，出问题时把内容发给帮你改软件的人（或 AI） */
+function ErrorLog() {
+  const { toast } = useApp()
+  const [text, setText] = useState<string | null>(null)
+  const load = () => api.call('log:read').then((t: string) => setText(t || ''))
+  return (
+    <>
+      <h2 style={{ fontSize: 14, marginTop: 20 }}>错误日志</h2>
+      <div className="desc">软件运行中出的错会自动记下来。遇到功能失灵、白屏时，把这里的内容复制给帮你改软件的人或 AI，能很快找到原因。</div>
+      <div className="row">
+        <button className="btn" onClick={load}>{text === null ? '查看错误日志' : '刷新'}</button>
+        {text && <button className="btn" onClick={() => api.call('clipboard:text', text).then(() => toast('已复制'))}>复制全部</button>}
+        <button className="btn" onClick={() => api.call('log:reveal')}>打开所在文件夹</button>
+      </div>
+      {text !== null && <pre className="err-log">{text || '没有错误记录'}</pre>}
     </>
   )
 }

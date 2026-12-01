@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, errMsg, uid, useApp, useRemember, ymd } from '../lib'
-import { ask, Empty, Tabs } from '../ui'
+import { ask, Empty, LazyList, Tabs } from '../ui'
+
+/** 中文排序比较器：建一次反复用，比每次 localeCompare(…, 'zh-CN') 快很多 */
+const zhSort = new Intl.Collator('zh-CN').compare
 
 // 单位库：业主、供应商、设计咨询、施工单位……都是「单位」，联系人绑定到单位。
 // 供应商的字段参照飞书多维表格「供应商库与询价台账」：类别、经营角色、专业标签、服务国家、
@@ -78,6 +81,38 @@ export function companyStats(inquiries: any[], id: string) {
   return { sends, quotes, rate: sends ? Math.round((Math.min(quotes, sends) / sends) * 100) : null, last, projects: [...projects] }
 }
 
+/** 所有单位的询价统计，一次遍历算完（逐个单位调用 companyStats 是 单位数 × 询价数，几千家时很慢） */
+export function allCompanyStats(inquiries: any[]) {
+  const acc = new Map<string, { sends: number; quoteKeys: Set<string>; last: string; projects: Set<string> }>()
+  const get = (id: string) => {
+    let a = acc.get(id)
+    if (!a) acc.set(id, (a = { sends: 0, quoteKeys: new Set(), last: '', projects: new Set() }))
+    return a
+  }
+  for (const q of inquiries) {
+    for (const s of q.sends || []) {
+      if (!s.companyId) continue
+      const a = get(s.companyId)
+      a.sends++
+      if (q.projectId) a.projects.add(q.projectId)
+    }
+    for (const r of q.quotes || []) {
+      if (!r.companyId) continue
+      const a = get(r.companyId)
+      // 和 companyStats 一样：同一条询价里按发包（没有发包就按单位）算一次回价
+      a.quoteKeys.add(q.id + '|' + (r.sendId || r.companyId))
+      if (r.date > a.last) a.last = r.date
+    }
+  }
+  const out = new Map<string, ReturnType<typeof companyStats>>()
+  for (const [id, a] of acc) {
+    const quotes = a.quoteKeys.size
+    out.set(id, { sends: a.sends, quotes, rate: a.sends ? Math.round((Math.min(quotes, a.sends) / a.sends) * 100) : null, last: a.last, projects: [...a.projects] })
+  }
+  return out
+}
+const EMPTY_STATS = { sends: 0, quotes: 0, rate: null, last: '', projects: [] as string[] }
+
 /** 搜索用：去掉大小写、空格标点和土耳其字母的附加符号（İ Ş Ç Ğ Ö Ü 按拉丁字母算） */
 const fold = (s: any) =>
   String(s || '')
@@ -98,7 +133,7 @@ export function CompanyPicker({ value, onChange, filterType }: { value?: string 
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
 
-  const all = useMemo(() => data.companies.filter((c) => !filterType || c.unitType === filterType).sort((a, b) => a.name.localeCompare(b.name, 'zh-CN')), [data.companies, filterType])
+  const all = useMemo(() => data.companies.filter((c) => !filterType || c.unitType === filterType).sort((a, b) => zhSort(a.name, b.name)), [data.companies, filterType])
   const fq = fold(q)
   const list = useMemo(() => {
     if (!fq) return all.slice(0, 200)
@@ -280,8 +315,15 @@ export default function Companies({ focusId, focusTab, focusDoc }: { focusId?: s
   const [sel, setSel] = useState<string | null>(focusId || null)
   useRemember({ companyId: sel || undefined, contactId: undefined })
 
-  const stats = useMemo(() => Object.fromEntries(data.companies.map((c) => [c.id, companyStats(data.inquiries, c.id)])), [data.companies, data.inquiries])
-  const list = data.companies
+  const statMap = useMemo(() => allCompanyStats(data.inquiries), [data.inquiries])
+  const stats = (id: string) => statMap.get(id) || EMPTY_STATS
+  // 联系人按单位分组，列表每一行不用再把全部联系人扫一遍
+  const byCompany = useMemo(() => {
+    const m = new Map<string, any[]>()
+    for (const c of data.contacts) if (c.companyId) (m.get(c.companyId) || m.set(c.companyId, []).get(c.companyId)!).push(c)
+    return m
+  }, [data.contacts])
+  const list = useMemo(() => data.companies
     .filter((c) => type === '全部' || c.unitType === type)
     .filter((c) => !q.trim() || [c.name, c.enName, c.products, c.note, c.city, ...(c.specialties || [])].join(' ').toLowerCase().includes(q.trim().toLowerCase()))
     .filter((c) => !f.category || c.category === f.category)
@@ -289,10 +331,10 @@ export default function Companies({ focusId, focusTab, focusDoc }: { focusId?: s
     .filter((c) => !f.grade || c.grade === f.grade)
     .filter((c) => !f.specialty || (c.specialties || []).includes(f.specialty))
     .filter((c) => !f.country || (c.serviceCountries || []).includes(f.country))
-    .sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'))
+    .sort((a, b) => zhSort(a.name, b.name)), [data.companies, type, q, f])
 
   const counts = (t: string) => (t === '全部' ? data.companies.length : data.companies.filter((c) => c.unitType === t).length)
-  const contactsOf = (id: string) => data.contacts.filter((c) => c.companyId === id)
+  const contactsOf = (id: string) => byCompany.get(id) || []
   const cur = data.companies.find((c) => c.id === sel)
   const isSup = type === '供应商'
   const sel1 = (k: string, label: string, opts: string[]) => (
@@ -336,8 +378,9 @@ export default function Companies({ focusId, focusTab, focusDoc }: { focusId?: s
             <div className="faint" style={{ fontSize: 12, margin: '0 0 6px 2px' }}>共 {list.length} 家</div>
             <div className="co-list card">
               {list.length === 0 && <div className="faint" style={{ padding: 16 }}>没有符合条件的单位</div>}
-              {list.map((c) => {
-                const s = stats[c.id]
+              <LazyList items={list} resetKey={type + q + JSON.stringify(f)} mustIndex={sel ? list.findIndex((c) => c.id === sel) : -1}>
+              {(c) => {
+                const s = stats(c.id)
                 const n = contactsOf(c.id).length
                 const primary = contactsOf(c.id).find((x) => x.primary) || contactsOf(c.id)[0]
                 return (
@@ -370,7 +413,8 @@ export default function Companies({ focusId, focusTab, focusDoc }: { focusId?: s
                     </div>
                   </div>
                 )
-              })}
+              }}
+              </LazyList>
             </div>
           </>
         )}

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { addDays, api, daysBetween, endOfWeek, isActive, isArchived, needsAttention, stageOf, uid, useApp, ymd } from '../lib'
-import { Empty, Modal, StageDot, Tabs } from '../ui'
+import { Empty, Modal, StageDot, Tabs, LazyList } from '../ui'
 import { groupTodos, QuickAdd, TodoRow } from './Todos'
 import { DeadlineTag } from './Projects'
 import { FocusStats } from './Focus'
@@ -185,7 +185,7 @@ export default function Home() {
         <Modal title={`资质提醒：已过期 ${certsExpired} 份 · 60 天内到期 ${certs.length - certsExpired} 份`} width={720} onClose={() => setCertOpen(false)}>
           <div className="faint" style={{ fontSize: 12, marginBottom: 8 }}>点一行打开该单位的「入库资料」，可以更新证书或上传新版。</div>
           <div className="cert-list">
-            {certs.map(({ c, d }) => {
+            <LazyList items={certs} itemKey={(x) => x.c.id + x.d.id}>{({ c, d }) => {
               const n = daysBetween(today, d.expireDate)
               return (
                 <div
@@ -209,7 +209,7 @@ export default function Home() {
                   <span className="cert-date">{d.expireDate}</span>
                 </div>
               )
-            })}
+            }}</LazyList>
           </div>
         </Modal>
       )}
@@ -224,7 +224,7 @@ export default function Home() {
             </div>
             <div className="card-body scroll">
               <QuickAdd defaultDue={today} compact />
-              {todoList.length === 0 ? <div className="faint">{todoTab === 'today' ? '今天没有要做的待办' : todoTab === 'week7' ? '近 7 天没有要做的待办' : '没有要做的待办'}</div> : todoList.map((t) => <TodoRow key={t.id} t={t} />)}
+              {todoList.length === 0 ? <div className="faint">{todoTab === 'today' ? '今天没有要做的待办' : todoTab === 'week7' ? '近 7 天没有要做的待办' : '没有要做的待办'}</div> : <LazyList items={todoList} step={80} resetKey={todoTab}>{(t) => <TodoRow t={t} />}</LazyList>}
             </div>
           </div>
           <ProcurementCard />
@@ -237,8 +237,8 @@ export default function Home() {
               {upcoming.length === 0 ? (
                 <div className="faint">30 天内没有截止、待办和回价</div>
               ) : (
-                upcoming.map((u, i) => (
-                  <div key={i} className="list-row">
+                <LazyList items={upcoming} step={80} itemKey={(_, i) => String(i)}>{(u) => (
+                  <div className="list-row">
                     <span className="tag">{u.date.slice(5)}</span>
                     <span className="faint" style={{ width: 56, fontSize: 12 }}>{u.kind}</span>
                     <span className="grow click" onClick={u.onClick}>{u.title}</span>
@@ -246,7 +246,7 @@ export default function Home() {
                       {daysBetween(today, u.date) === 0 ? '今天' : daysBetween(today, u.date) < 0 ? `逾期 ${-daysBetween(today, u.date)} 天` : `${daysBetween(today, u.date)} 天后`}
                     </span>
                   </div>
-                ))
+                )}</LazyList>
               )}
             </div>
           </div>
@@ -268,7 +268,7 @@ export default function Home() {
               {projList.length === 0 ? (
                 <Empty title={projects.length === 0 ? '这里还没有项目' : projTab === 'attention' ? '没有两周内到期或已逾期的项目' : '没有进行中的项目'} />
               ) : (
-                projList.map((p) => {
+                <LazyList items={projList} step={80} resetKey={projTab}>{(p) => {
                   const s = stageOf(settings, p.stage)
                   return (
                     <div key={p.id} className="list-row">
@@ -278,7 +278,7 @@ export default function Home() {
                       <DeadlineTag date={p.deadline} />
                     </div>
                   )
-                })
+                }}</LazyList>
               )}
             </div>
           </div>
