@@ -16,6 +16,7 @@ import { findRefs, importMedia, purgeMedia, refPath, refStatus as memoRefStatus,
 import { deleteSection, getProfile, moveSection, profileMarkdown, revertChange, saveSection } from './profile'
 import { buildInquiryBook, exportOptions, type ExportReq } from './inqExport'
 import { buildCostBook, buildLedgerBook } from './costExport'
+import { createProject, makeFolders, templateOf as templateOfStore, type FolderMode } from './projects'
 
 // 生成一个 16x16 的小图标，用于把文件从导图拖到微信、资源管理器
 function dragIcon() {
@@ -106,28 +107,7 @@ export function registerIpc(store: Store, getWin: () => BrowserWindow | null) {
     return store.projects
   })
 
-  const templateOf = (templateId?: string) => {
-    const list = store.settings.templates || []
-    const t = list.find((x: any) => x.id === templateId) || list.find((x: any) => x.id === store.settings.defaultTemplateId) || list[0]
-    if (!t) throw new Error('还没有目录模板，请先在 设置 → 项目目录模板 里添加')
-    return t
-  }
-
-  /** 按模板建文件夹（支持「a/b」多层），返回新建了几个 */
-  const makeFolders = (root: string, folders: string[]) => {
-    let n = 0
-    for (const f of folders) {
-      const parts = String(f)
-        .split(/[\\/]+/)
-        .map((s) => s.trim().replace(/[:*?"<>|]/g, '_'))
-        .filter((s) => s && s !== '.' && s !== '..')
-      if (!parts.length) continue
-      const dir = path.join(root, ...parts)
-      if (!fs.existsSync(dir)) n++
-      fs.mkdirSync(dir, { recursive: true })
-    }
-    return n
-  }
+  const templateOf = (templateId?: string) => templateOfStore(store, templateId)
 
   // ---------- 项目锁定 ----------
   /** 项目文件夹里的所有文件（相对路径），跳过 node_modules / .git */
@@ -204,28 +184,9 @@ export function registerIpc(store: Store, getWin: () => BrowserWindow | null) {
   })
 
   // 新建项目的文件夹：template 按模板建；empty 只建一个以项目命名的空文件夹；existing 关联已有；none 不关联
-  h('projects:create', (p: any, folder: { mode: 'template' | 'empty' | 'existing' | 'none'; path?: string; templateId?: string }) => {
-    if (folder.mode === 'template' || folder.mode === 'empty') {
-      const base = store.settings.projectsRoot
-      if (!base) throw new Error('请先在设置里指定「项目根目录」')
-      const name = cleanName([p.code, p.name].filter(Boolean).join(' '))
-      if (!String(p.name || '').trim()) throw new Error('请先填写项目名称')
-      const dir = path.join(base, name)
-      if (store.projects.some((x) => x.rootPath && norm(x.rootPath) === norm(dir))) throw new Error(`「${name}」文件夹已经是别的项目的文件夹了，换个名字`)
-      fs.mkdirSync(dir, { recursive: true })
-      if (folder.mode === 'template') {
-        const t = templateOf(folder.templateId)
-        makeFolders(dir, t.folders)
-        p.templateId = t.id
-      }
-      p.rootPath = dir
-    } else if (folder.mode === 'existing') {
-      checkProjectFolder(folder.path)
-      p.rootPath = folder.path
-    }
-    if (p.rootPath) p.rootId = folderId(p.rootPath)
-    upsert(store.projects, p)
-    store.save('projects')
+  h('projects:create', (p: any, folder: { mode: FolderMode; path?: string; templateId?: string }) => {
+    if (folder.mode === 'existing') checkProjectFolder(folder.path)
+    createProject(store, p, folder)
     return store.projects
   })
 

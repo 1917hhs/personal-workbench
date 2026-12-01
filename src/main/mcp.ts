@@ -16,8 +16,9 @@ import { ARCHIVE_EXT, archiveListing, extractEntry, listArchive } from './archiv
 import { logError } from './errlog'
 import { checkInquiry, METHODS, problemCount, purposeOf, PURPOSES, SUPPLY_TYPES } from '../shared/compliance'
 import { importToLibrary, libAbs } from './library'
+import { createProject } from './projects'
 import { getProfile, profileMarkdown, revertChange, saveSection } from './profile'
-import { afterQuote, companyStats, INQ_STATUS, latestQuotes, normName, organizeQuoteFiles, QUOTE_FIELDS, SEND_STATUS, storeInquiryFiles, TAX, toUsd, validToFrom } from './procure'
+import { afterQuote, clean as cleanName, companyStats, INQ_STATUS, latestQuotes, normName, organizeQuoteFiles, QUOTE_FIELDS, SEND_STATUS, storeInquiryFiles, TAX, toUsd, validToFrom } from './procure'
 import PROCUREMENT_GUIDE from '../../docs/AI-采购录入指南.md?raw'
 
 // 让 WorkBuddy、Codex、Claude、Cursor、Cherry Studio 等支持 MCP 的 AI 助手直接使用个人工作台。
@@ -449,6 +450,76 @@ function tools(store: Store): Tool[] {
     },
 
     // ===== 写入（需要「可读写」权限） =====
+    {
+      name: 'add_project',
+      write: true,
+      description:
+        '新建项目。folder 决定项目文件夹：template（默认）在项目根目录下按目录模板建文件夹，empty 只建一个以项目命名的空文件夹，none 暂不关联文件夹。' +
+        'stage 是阶段名称、status 是状态（取设置里已有的值，不传用第一个）；template 是目录模板名称，不传用默认模板。可设上级项目 parentId。',
+      inputSchema: obj(
+        {
+          name: str,
+          code: str,
+          client: { ...str, description: '委托单位 / 业主' },
+          location: str,
+          description: str,
+          stage: { ...str, description: '阶段名称，如「投标阶段」' },
+          status: str,
+          owner: { ...str, description: '项目负责人姓名' },
+          startDate: { ...str, description: 'YYYY-MM-DD' },
+          deadline: { ...str, description: 'YYYY-MM-DD' },
+          parentId: str,
+          folder: { ...str, description: 'template / empty / none' },
+          template: { ...str, description: '目录模板名称' }
+        },
+        ['name']
+      ),
+      run: ({ name, code, client, location, description, stage, status, owner, startDate, deadline, parentId, folder = 'template', template }) => {
+        if (!String(name).trim()) throw new Error('项目名称不能为空')
+        if (!['template', 'empty', 'none'].includes(folder)) throw new Error('folder 只能是 template / empty / none')
+        const stages = store.settings.stages || []
+        const st = stage ? stages.find((s: any) => s.name === stage) : stages[0]
+        if (stage && !st) throw new Error(`没有「${stage}」这个阶段，可选：${stages.map((s: any) => s.name).join('、')}`)
+        const statuses: string[] = store.settings.statuses || []
+        if (status && !statuses.includes(status)) throw new Error(`没有「${status}」这个状态，可选：${statuses.join('、')}`)
+        if (parentId && !store.projects.some((p) => p.id === parentId)) throw new Error('找不到上级项目：' + parentId)
+        const tpl = template ? (store.settings.templates || []).find((t: any) => t.name === template) : null
+        if (template && !tpl) throw new Error(`没有「${template}」这个目录模板，可选：${(store.settings.templates || []).map((t: any) => t.name).join('、')}`)
+        const p: any = {
+          id: newId(),
+          name: String(name).trim(),
+          description: description || '',
+          client: client || '',
+          code: code || '',
+          location: location || '',
+          stage: st?.id,
+          status: status || statuses[0],
+          owner: owner || '',
+          leads: owner ? [{ role: '项目负责人', name: owner }] : [],
+          members: [],
+          startDate: startDate || '',
+          deadline: deadline || '',
+          parentId: parentId || '',
+          rootPath: ''
+        }
+        const before = p.rootPath
+        const existed = (dir: string) => fs.existsSync(dir)
+        const base = store.settings.projectsRoot
+        const planned = base ? path.join(base, cleanName([p.code, p.name].filter(Boolean).join(' '))) : ''
+        const hadFolder = !!planned && existed(planned)
+        createProject(store, p, { mode: folder, templateId: tpl?.id })
+        record(store, 'add_project', `新建项目「${p.name}」`, async () => {
+          store.projects = store.projects.filter((x) => x.id !== p.id)
+          store.save('projects')
+          // 文件夹是这次新建的、里面还没有文件：移到回收站
+          if (p.rootPath && p.rootPath !== before && !hadFolder && fs.existsSync(p.rootPath)) {
+            const hasFile = (d: string): boolean => fs.readdirSync(d, { withFileTypes: true }).some((e) => e.isFile() || (e.isDirectory() && hasFile(path.join(d, e.name))))
+            if (!hasFile(p.rootPath)) await shell.trashItem(p.rootPath)
+          }
+        })
+        return { ...projectBrief(p), message: `已新建项目「${p.name}」` + (p.rootPath ? `，文件夹：${p.rootPath}` : '') }
+      }
+    },
     {
       name: 'create_folder',
       write: true,
