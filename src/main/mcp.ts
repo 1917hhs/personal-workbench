@@ -75,7 +75,7 @@ export function checkArgs(schema: any, args: any): string | null {
   const props = schema?.properties || {}
   for (const k of schema?.required || []) {
     const v = args[k]
-    if (v === undefined || v === null || (props[k]?.type === 'string' && String(v).trim() === '')) return `缺少必填参数 ${k}`
+    if (v === undefined || v === null || (props[k]?.type === 'string' && !props[k]?.allowEmpty && String(v).trim() === '')) return `缺少必填参数 ${k}`
   }
   const typeOf = (v: any) => (Array.isArray(v) ? 'array' : v === null ? 'null' : typeof v)
   const label: Record<string, string> = { string: '文本', number: '数字', boolean: 'true / false', array: '数组', object: '对象' }
@@ -540,7 +540,7 @@ function tools(store: Store): Tool[] {
       name: 'move_path',
       write: true,
       description: '把项目里的文件或文件夹移动到项目里的另一个文件夹（目标文件夹不存在会自动新建）。',
-      inputSchema: obj({ projectId: str, from: { ...str, description: '要移动的文件或文件夹（相对路径）' }, toFolder: { ...str, description: '目标文件夹（相对路径），空字符串表示项目根目录' } }, ['projectId', 'from', 'toFolder']),
+      inputSchema: obj({ projectId: str, from: { ...str, description: '要移动的文件或文件夹（相对路径）' }, toFolder: { ...str, allowEmpty: true, description: '目标文件夹（相对路径），空字符串表示项目根目录' } }, ['projectId', 'from', 'toFolder']),
       run: ({ projectId, from, toFolder }) => {
         const src = wabs(projectId, from)
         if (!fs.existsSync(src)) throw new Error('找不到：' + from)
@@ -663,7 +663,7 @@ function tools(store: Store): Tool[] {
       name: 'set_note',
       write: true,
       description: '给项目里的文件或文件夹写备注（会显示在导图节点上）。note 为空字符串表示清除备注。',
-      inputSchema: obj({ projectId: str, path: { ...str, description: '相对路径，空字符串表示项目本身' }, note: str }, ['projectId', 'path', 'note']),
+      inputSchema: obj({ projectId: str, path: { ...str, allowEmpty: true, description: '相对路径，空字符串表示项目本身' }, note: { ...str, allowEmpty: true } }, ['projectId', 'path', 'note']),
       run: ({ projectId, path: rel, note }) => {
         abs(projectId, rel)
         const key = (rel || '').replace(/\\/g, '/').replace(/^\/+|\/+$/g, '')
