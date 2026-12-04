@@ -724,6 +724,49 @@ function tools(store: Store): Tool[] {
       }
     },
     {
+      name: 'update_contact',
+      write: true,
+      description:
+        '修改通讯录里已有的联系人（用 list_contacts 查 id）。只改传入的非空字段；tags 与已有的合并；appendNote 追加到备注末尾（不覆盖原备注）；companyId 改绑单位时单位名一并更新。补电话、邮箱、职务时用它，不要再 add_contact 建重复的人。',
+      inputSchema: obj(
+        {
+          contactId: str,
+          name: str,
+          companyId: str,
+          title: str,
+          phone: str,
+          email: str,
+          primary: { type: 'boolean', description: '是否该单位的主要联系人' },
+          tags: { type: 'array', items: str },
+          appendNote: str
+        },
+        ['contactId']
+      ),
+      run: (a) => {
+        const before = store.contacts.find((x) => x.id === a.contactId)
+        if (!before) throw new Error('找不到联系人：' + a.contactId)
+        const c = structuredClone(before)
+        if (a.companyId !== undefined && a.companyId !== '') {
+          const co = store.companies.find((x) => x.id === a.companyId)
+          if (!co) throw new Error('找不到单位：' + a.companyId)
+          c.companyId = co.id
+          c.org = co.name
+        }
+        for (const k of ['name', 'title', 'phone', 'email']) if (a[k] !== undefined && a[k] !== '') c[k] = String(a[k])
+        if (typeof a.primary === 'boolean') c.primary = a.primary
+        if (Array.isArray(a.tags)) c.tags = [...new Set([...(c.tags || []), ...a.tags.map(String)])]
+        if (a.appendNote) c.note = [c.note, String(a.appendNote)].filter(Boolean).join('\n')
+        const prev = structuredClone(before)
+        upsert(store.contacts, c)
+        store.save('contacts')
+        record(store, 'update_contact', `修改联系人「${c.name}」`, () => {
+          store.contacts = store.contacts.map((x) => (x.id === prev.id ? prev : x))
+          store.save('contacts')
+        })
+        return '已修改联系人'
+      }
+    },
+    {
       name: 'create_kb_page',
       write: true,
       description: '在知识库里新建页面，正文用 Markdown（# 标题、- 列表、- [ ] 待办、> 引用）。可指定上级页面 parentId。',
