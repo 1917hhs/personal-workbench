@@ -911,10 +911,12 @@ function tools(store: Store): Tool[] {
     {
       name: 'update_company',
       write: true,
-      description: '修改单位信息。只改传入的字段；specialties / serviceCountries 会与已有的合并；appendNote 追加到备注末尾（不覆盖原备注）。',
+      description:
+        '修改单位信息。只改传入的字段；specialties / serviceCountries 会与已有的合并；appendNote 追加到备注末尾（不覆盖原备注）。name 是改单位名称（如简称改全称），联系人卡片上的单位名一起更新；不能和别的单位重名。',
       inputSchema: obj(
         {
           companyId: str,
+          name: str,
           enName: str,
           category: str,
           role: str,
@@ -938,14 +940,32 @@ function tools(store: Store): Tool[] {
         if (i < 0) throw new Error('找不到单位：' + a.companyId)
         const before = structuredClone(store.companies[i])
         const c = { ...store.companies[i] }
+        const newName = String(a.name ?? '').trim()
+        const renamed = !!newName && newName !== c.name
+        if (renamed) {
+          const dup = store.companies.find((x) => x.id !== c.id && normName(x.name) === normName(newName))
+          if (dup) throw new Error(`已经有叫「${dup.name}」的单位了（${dup.id}），不能重名`)
+          c.name = newName
+        }
+        const contactsBefore = renamed ? structuredClone(store.contacts) : null
         for (const k of ['enName', 'category', 'role', 'regCountry', 'status', 'grade', 'phone', 'email', 'website', 'city', 'address', 'products']) if (a[k] !== undefined && a[k] !== '') c[k] = String(a[k])
         for (const k of ['specialties', 'serviceCountries']) if (Array.isArray(a[k])) c[k] = [...new Set([...(c[k] || []), ...a[k].map(String)])]
         if (a.appendNote) c.note = [c.note, String(a.appendNote)].filter(Boolean).join('\n')
         store.companies[i] = c
         store.save('companies')
-        record(store, 'update_company', `修改单位「${c.name}」`, () => {
+        if (renamed) {
+          store.contacts = store.contacts.map((x) => (x.companyId === c.id ? { ...x, org: c.name } : x))
+          store.save('contacts')
+        }
+        record(store, 'update_company', renamed ? `单位「${before.name}」改名为「${c.name}」` : `修改单位「${c.name}」`, () => {
           store.companies = store.companies.map((x) => (x.id === before.id ? before : x))
           store.save('companies')
+          if (contactsBefore) {
+            // 只把这家单位的联系人改回原单位名，其他联系人保持现状
+            const old = new Map(contactsBefore.filter((x: any) => x.companyId === before.id).map((x: any) => [x.id, x.org]))
+            store.contacts = store.contacts.map((x) => (old.has(x.id) ? { ...x, org: old.get(x.id) } : x))
+            store.save('contacts')
+          }
         })
         return '已修改'
       }
