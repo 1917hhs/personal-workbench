@@ -1,5 +1,7 @@
 import type { Store } from '../../store'
-import { companyStats, normName } from '../../procure'
+import fs from 'fs'
+import path from 'path'
+import { companyStats, normName, storeCompanyFiles } from '../../procure'
 import { record, type Tool } from '../core'
 import type { Ctx } from '../ctx'
 import { newId } from '../../../shared/util'
@@ -178,5 +180,60 @@ export default function companiesTools(store: Store, c: Ctx): Tool[] {
         return '已修改'
       }
     },
+    {
+      name: 'add_company_doc',
+      write: true,
+      description:
+        '给单位添加入库资料（营业执照、税务登记、公司简介、体系认证、业绩证明等）或项目经验的附件。files 是本机文件的绝对路径，会复制到「供应商与联系人/<单位>/入库资料|项目经验」统一存放。' +
+        '传 docId 是往已有的那条资料里追加文件（用 get_company 查 id）；不传就新建一条资料，核实状态默认「待核实」。',
+      inputSchema: obj(
+        {
+          companyId: str,
+          files: { type: 'array', items: str, description: '本机文件绝对路径' },
+          kind: { type: 'string', enum: ['docs', 'experience'], description: 'docs = 入库资料（默认）；experience = 项目经验，只能配合 docId 往已有经验里加文件' },
+          docId: str,
+          type: { ...str, description: '资料类型：工商注册 / 税务登记 / 分供方资料审查表 / 公司简介 / 体系认证 / 行业许可 / 业绩证明 / 财务资料 / 其他' },
+          name: { ...str, description: '资料名称，默认用第一个文件名' },
+          certNo: str,
+          issuer: str,
+          issueDate: { ...str, description: 'YYYY-MM-DD' },
+          expireDate: { ...str, description: 'YYYY-MM-DD' },
+          scope: str,
+          note: str
+        },
+        ['companyId', 'files']
+      ),
+      run: (a) => {
+        const i = store.companies.findIndex((x) => x.id === a.companyId)
+        if (i < 0) throw new Error('找不到单位：' + a.companyId)
+        const co = store.companies[i]
+        const kind: 'docs' | 'experience' = a.kind === 'experience' ? 'experience' : 'docs'
+        if (kind === 'experience' && !a.docId) throw new Error('项目经验请先在软件里建好那条经验，再传 docId 追加文件')
+        const list: any[] = (co as any)[kind] || []
+        const target = a.docId ? list.find((d) => d.id === a.docId) : null
+        if (a.docId && !target) throw new Error('这家单位下找不到这条资料：' + a.docId)
+        const missing = (a.files || []).filter((f: string) => !f || !fs.existsSync(f) || !fs.statSync(f).isFile())
+        if (missing.length) throw new Error('找不到文件：' + missing.join('；'))
+        const stored = storeCompanyFiles(store, co.name, kind, a.files || [])
+        if (!stored.length) throw new Error('没有可添加的文件')
+        const before = structuredClone(co)
+        let row: any
+        if (target) {
+          row = { ...target, files: [...new Set([...(target.files || []), ...stored])] }
+          ;(co as any)[kind] = list.map((d) => (d.id === target.id ? row : d))
+        } else {
+          row = { id: newId(), type: a.type || '其他', name: a.name || path.parse(stored[0]).name, verify: '待核实', files: stored }
+          for (const k of ['certNo', 'issuer', 'issueDate', 'expireDate', 'scope', 'note']) if (a[k]) row[k] = String(a[k])
+          ;(co as any)[kind] = [...list, row]
+        }
+        store.companies[i] = { ...co }
+        store.save('companies')
+        record(store, 'add_company_doc', `给单位「${co.name}」${target ? '追加' : '添加'}资料「${row.name}」`, () => {
+          store.companies = store.companies.map((x) => (x.id === before.id ? before : x))
+          store.save('companies')
+        })
+        return { docId: row.id, name: row.name, files: stored }
+      }
+    }
   ]
 }
