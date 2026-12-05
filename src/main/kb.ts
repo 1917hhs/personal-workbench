@@ -2,6 +2,7 @@ import fs from 'fs'
 import path from 'path'
 import type { Store } from './store'
 import { readJson, writeJsonAtomic } from './store'
+import { newId } from '../shared/util'
 
 // 知识库：每个页面一个 JSON 文件（kb/pages/<id>.json），正文是编辑器生成的 HTML。
 // 历史版本放在 kb/history/<id>/，编辑时每隔 5 分钟自动存一份，也可以手动存一个有名字的版本。
@@ -12,7 +13,6 @@ const TRASH_DAYS = 30
 
 const pagesDir = (s: Store) => path.join(s.dataDir, 'kb', 'pages')
 const histDir = (s: Store, id: string) => path.join(s.dataDir, 'kb', 'history', id)
-const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
 
 export function listPages(store: Store) {
   const dir = pagesDir(store)

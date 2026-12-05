@@ -4,6 +4,7 @@ import type { Store } from './store'
 import { purposeOf } from '../shared/compliance'
 import { uniqueTarget } from './files'
 import { assertUnlocked, retargetAbs } from './shared'
+import { toUsd } from '../shared/util'
 
 // 采购（单位 / 供应商、询价、发包、回价）在主进程里的公共逻辑：界面（ipc）和 AI 助手（mcp）共用。
 
@@ -306,8 +307,7 @@ export function organizeQuoteFiles(store: Store, inquiryIds?: string[]) {
   return moves.length
 }
 
-/** 折合 USD：币种是 USD 直接用；填了汇率（1 单位币种 = 多少 USD）就换算 */
-export const toUsd = (q: any) => (q.currency === 'USD' ? Number(q.amount) : q.rate ? Number(q.amount) * Number(q.rate) : null)
+export { toUsd }
 
 /** 每家取最新一轮，按价格排序（币种不同时按折合 USD） */
 export function latestQuotes(x: any) {

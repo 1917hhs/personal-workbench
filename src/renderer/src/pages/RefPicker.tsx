@@ -32,7 +32,7 @@ export default function RefPicker({ onClose, onPick, allowDirs = false, title = 
 
   const lq = q.trim().toLowerCase()
   const libList = useMemo(
-    () => data.library.filter((x: any) => !lq || [x.name, x.code, ...(x.tags || [])].join(' ').toLowerCase().includes(lq)).slice(0, 300),
+    () => data.library.filter((x) => !lq || [x.name, x.code, ...(x.tags || [])].join(' ').toLowerCase().includes(lq)).slice(0, 300),
     [data.library, lq]
   )
   const projList = useMemo(() => (files || []).filter((f) => !lq || (f.dir + '/' + f.name).toLowerCase().includes(lq)).slice(0, 300), [files, lq])

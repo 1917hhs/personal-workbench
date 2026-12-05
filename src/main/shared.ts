@@ -204,6 +204,20 @@ export function retargetAbs(store: Store, fromAbs: string, toAbs: string) {
     store.save('costs')
     onDataChanged()
   }
+  // 资料库里引用的原文件
+  let libChanged = false
+  for (const x of store.library) {
+    if (!x.ref) continue
+    const nw = fix(x.ref)
+    if (nw !== x.ref) {
+      x.ref = nw
+      libChanged = true
+    }
+  }
+  if (libChanged) {
+    store.save('library')
+    onDataChanged()
+  }
 }
 
 /** 主进程里改了界面正在显示的数据（如待办里的文件路径）时通知界面重新读取；ipc.ts 里接上 */

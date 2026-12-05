@@ -1,0 +1,163 @@
+import { useMemo, useState } from 'react'
+import { api, uid, useApp, ymd } from '../../lib'
+import { INQ } from './shared'
+
+// 和一家单位的往来记录（邮件、电话、微信……），以及「等对方回复」的判断
+
+/** who：对方 / 我方的联系人姓名；addr：邮箱、WhatsApp / 电话号码、微信号等 */
+type LogEntry = { id: string; date: string; time?: string; dir: '对方' | '我方'; channel?: string; who?: string; addr?: string; content: string }
+
+const logKey = (e: { date?: string; time?: string }) => (e.date || '') + ' ' + (e.time || '')
+
+const sortedLog = (s: any): LogEntry[] => [...(s.log || [])].sort((a, b) => logKey(a).localeCompare(logKey(b)))
+
+/** 最后一条往来 */
+export const lastLog = (s: any) => sortedLog(s).slice(-1)[0]
+
+/** 对方最后来信之后我方还没回：返回那条来信 */
+export const awaitingReply = (s: any): LogEntry | null => {
+  const last = lastLog(s)
+  return last && last.dir === '对方' ? last : null
+}
+
+const nowHM = () => {
+  const d = new Date()
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+}
+
+/** 一家的往来时间线：发出询价、各轮回价自动列出，加上手动记的来往 */
+export function SendLog({ x, s, quotes, onSave }: { x: any; s: any; quotes: any[]; onSave: (log: LogEntry[]) => any }) {
+  const { data, toast } = useApp()
+  const log: LogEntry[] = s.log || []
+  // 联系人候选：这家单位在通讯录里的人，加上往来里出现过的
+  const people = useMemo(() => {
+    const m = new Map<string, { name: string; email: string; phone: string }>()
+    for (const c of data.contacts.filter((c) => c.companyId === s.companyId)) m.set(c.name, { name: c.name, email: c.email || '', phone: c.phone || '' })
+    for (const e of log) if (e.who && !m.has(e.who)) m.set(e.who, { name: e.who, email: e.addr && e.addr.includes('@') ? e.addr : '', phone: e.addr && !e.addr.includes('@') ? e.addr : '' })
+    return [...m.values()]
+  }, [data.contacts, s.companyId, log])
+  const addrs = useMemo(() => [...new Set([...people.flatMap((p) => [p.email, p.phone]), ...log.map((e) => e.addr || '')].flatMap((v) => String(v).split(/[；;,，]/)).map((v) => v.trim()).filter(Boolean))], [people, log])
+  const [edit, setEdit] = useState<LogEntry | null>(null)
+  const blank = (): LogEntry => {
+    // 默认方向：最后一条是对方来的，这次多半是我方回复；反过来也一样
+    const last = lastLog(s)
+    // 联系人、地址沿用这家最近一次对方来信的（回复时多半还是发给同一个人）
+    const lastIn = sortedLog(s).filter((y) => y.dir === '对方').slice(-1)[0]
+    return { id: uid(), date: ymd(), time: nowHM(), dir: last?.dir === '对方' ? '我方' : '对方', channel: last?.channel || s.channel || '邮件', who: lastIn?.who || '', addr: lastIn?.addr || '', content: '' }
+  }
+  type Item = { key: string; date: string; time?: string; dir: '对方' | '我方'; channel?: string; who?: string; addr?: string; text: string; auto: boolean; e?: LogEntry }
+  const items: Item[] = [
+    ...(s.date ? [{ key: 'send', date: s.date, dir: '我方' as const, channel: s.channel, text: `发出询价${x.deadline || s.deadline ? `，回价截止 ${s.deadline || x.deadline}` : ''}`, auto: true }] : []),
+    ...quotes.map((r) => ({ key: r.id, date: r.date || '', dir: '对方' as const, channel: r.channel, text: `回价 第 ${r.round || 1} 轮：${Number(r.amount).toLocaleString()} ${r.currency || ''}${r.note ? '，' + r.note : ''}`, auto: true })),
+    ...log.map((e) => ({ key: e.id, date: e.date, time: e.time, dir: e.dir, channel: e.channel, who: e.who, addr: e.addr, text: e.content, auto: false, e }))
+  ].sort((a, b) => logKey(a).localeCompare(logKey(b)))
+
+  const save = (raw: LogEntry) => {
+    if (!raw.content.trim()) return
+    const e: LogEntry = { ...raw, content: raw.content.trim(), who: (raw.who || '').trim(), addr: (raw.addr || '').trim() }
+    const next = log.some((y) => y.id === e.id) ? log.map((y) => (y.id === e.id ? e : y)) : [...log, e]
+    onSave(next)
+    setEdit(null)
+  }
+  return (
+    <div className="send-log">
+      {items.length === 0 && <div className="faint" style={{ fontSize: 12 }}>还没有往来</div>}
+      {items.map((it) => (
+        <div key={it.key} className={'log-item ' + (it.dir === '对方' ? 'in' : 'out') + (it.auto ? ' auto' : '')}>
+          <span className="log-when">
+            {it.date}
+            {it.time ? ' ' + it.time : ''}
+          </span>
+          <span className={'tag ' + (it.dir === '对方' ? 'blue' : '')}>{it.dir === '对方' ? '对方来' : '我方'}</span>
+          {it.channel && <span className="faint log-ch">{it.channel}</span>}
+          <span className="log-text">
+            {(it.who || it.addr) && (
+              <span className="log-who" title={it.addr ? '点一下复制：' + it.addr : ''} onClick={() => it.addr && api.call('clipboard:text', it.addr).then(() => toast('已复制 ' + it.addr))}>
+                {[it.who, it.addr].filter(Boolean).join(' · ')}
+              </span>
+            )}
+            {it.text}
+          </span>
+          {it.e && (
+            <span className="log-ops">
+              <button className="icon-btn" title="修改" onClick={() => setEdit(it.e!)}>✎</button>
+              <button className="icon-btn" title="删除" onClick={() => confirm('删除这条往来记录？') && onSave(log.filter((y) => y.id !== it.e!.id))}>×</button>
+            </span>
+          )}
+        </div>
+      ))}
+      {edit ? (
+        <LogForm key={edit.id} init={edit} people={people} addrs={addrs} listId={'log-' + s.id} onCancel={() => setEdit(null)} onSave={save} />
+      ) : (
+        <div className="row" style={{ gap: 6, marginTop: 6 }}>
+          <button className="btn small primary" onClick={() => setEdit({ ...blank(), dir: '对方' })}>+ 对方来信</button>
+          <button className="btn small" onClick={() => setEdit({ ...blank(), dir: '我方' })}>+ 我方回复</button>
+          <span className="faint" style={{ fontSize: 11.5 }}>发出询价和各轮回价会自动列在这里；对方来信后还没记回复的，会标「待我回复」。</span>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function LogForm({ init, people, addrs, listId, onSave, onCancel }: { init: LogEntry; people: { name: string; email: string; phone: string }[]; addrs: string[]; listId: string; onSave: (e: LogEntry) => void; onCancel: () => void }) {
+  const [e, setE] = useState<LogEntry>(init)
+  const set = (k: keyof LogEntry, v: any) => setE((y) => ({ ...y, [k]: v }))
+  // 选了通讯录里的人：按渠道带出邮箱或电话（地址框还空着、或者是别人的地址时才换）
+  const pickWho = (name: string) => {
+    const p = people.find((x) => x.name === name)
+    setE((y) => {
+      if (!p) return { ...y, who: name }
+      const want = (y.channel === '邮件' ? p.email || p.phone : p.phone || p.email).split(/[；;,，]/)[0].trim()
+      const others = people.filter((x) => x.name !== name).flatMap((x) => [x.email, x.phone]).join(' ')
+      return { ...y, who: name, addr: !y.addr || others.includes(y.addr) ? want : y.addr }
+    })
+  }
+  return (
+    <div className="log-form">
+      <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+        <div className="seg">
+          {(['对方', '我方'] as const).map((d) => (
+            <button key={d} className={e.dir === d ? 'on' : ''} onClick={() => set('dir', d)}>{d === '对方' ? '对方来信' : '我方回复'}</button>
+          ))}
+        </div>
+        <input type="date" className="input" style={{ width: 150 }} value={e.date} onChange={(v) => set('date', v.target.value)} />
+        <input type="time" className="input" style={{ width: 110 }} value={e.time || ''} onChange={(v) => set('time', v.target.value)} />
+        <select className="input" style={{ width: 'auto' }} value={e.channel || ''} onChange={(v) => set('channel', v.target.value)}>
+          <option value="">渠道</option>
+          {INQ.channels.map((o) => (
+            <option key={o}>{o}</option>
+          ))}
+        </select>
+      </div>
+      <div className="row" style={{ gap: 6, marginTop: 6 }}>
+        <input className="input" style={{ width: 200 }} list={listId + '-who'} placeholder={e.dir === '对方' ? '对方联系人' : '发给谁'} value={e.who || ''} onChange={(v) => pickWho(v.target.value)} />
+        <datalist id={listId + '-who'}>
+          {people.map((p) => (
+            <option key={p.name} value={p.name}>{[p.email, p.phone].filter(Boolean).join(' · ')}</option>
+          ))}
+        </datalist>
+        <input className="input" style={{ flex: 1 }} list={listId + '-addr'} placeholder={e.channel === '邮件' ? '邮箱地址' : e.channel === '微信' ? '微信号' : e.channel === 'WhatsApp' || e.channel === '电话' ? '号码，如 +90 532 …' : '邮箱 / 号码 / 微信号'} value={e.addr || ''} onChange={(v) => set('addr', v.target.value)} />
+        <datalist id={listId + '-addr'}>
+          {addrs.map((a) => (
+            <option key={a} value={a} />
+          ))}
+        </datalist>
+      </div>
+      <textarea
+        autoFocus
+        className="input"
+        rows={3}
+        style={{ marginTop: 6 }}
+        placeholder={e.dir === '对方' ? '对方说了什么，如：问 5.5 m 灯杆有没有专门图纸；要求延期到 12-08' : '我方怎么回的，如：没有专门图纸，满足询价要求即可；截止时间不变'}
+        value={e.content}
+        onChange={(v) => set('content', v.target.value)}
+        onKeyDown={(v) => v.key === 'Enter' && (v.ctrlKey || v.metaKey) && onSave(e)}
+      />
+      <div className="row" style={{ gap: 6, marginTop: 6 }}>
+        <button className="btn small primary" disabled={!e.content.trim()} onClick={() => onSave(e)}>保存</button>
+        <button className="btn small" onClick={onCancel}>取消</button>
+        <span className="faint" style={{ fontSize: 11.5 }}>Ctrl + 回车 保存</span>
+      </div>
+    </div>
+  )
+}

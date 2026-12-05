@@ -1,6 +1,7 @@
 import path from 'path'
 import type { Store } from './store'
 import { readJson, writeJsonAtomic } from './store'
+import { newId } from '../shared/util'
 
 // AI 用户档案：用户和接入的 AI 共同维护的一份「说明书」，记录工作习惯、工作流程、偏好。
 // 每个接入的 AI 连上后先读它；可读写权限下 AI 可以按节修改，每次修改留历史、可撤销；锁定的节 AI 改不了。
@@ -29,7 +30,6 @@ export interface Profile {
   updatedAt: string
 }
 
-const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
 
 const DEFAULT_SECTIONS: [string, string][] = [
   ['角色与在手工作', '（例：总承包方项目负责人兼采购工程师；目前在手项目、负责的专业）'],

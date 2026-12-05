@@ -1,6 +1,8 @@
 import { app } from 'electron'
 import fs from 'fs'
 import path from 'path'
+import { newId } from '../shared/util'
+import type { Company, Contact, Cost, Flow, FocusSession, Inquiry, LibraryItem, Project, Sticky, Todo } from '../shared/types'
 
 // 所有数据都存成 JSON 文件，方便手动同步到网盘和人工查看。
 // 写入时先写 .tmp 再改名，避免云盘上传半个文件。
@@ -241,18 +243,18 @@ export class Store {
   dataDir: string
   /** 第一次升级时从哪里搬的数据（只用于在设置里提示） */
   migratedFrom: string | null = null
-  projects: any[] = []
-  todos: any[] = []
-  stickies: any[] = []
-  contacts: any[] = []
-  library: any[] = []
-  focus: any[] = []
-  companies: any[] = []
-  inquiries: any[] = []
+  projects: Project[] = []
+  todos: Todo[] = []
+  stickies: Sticky[] = []
+  contacts: Contact[] = []
+  library: LibraryItem[] = []
+  focus: FocusSession[] = []
+  companies: Company[] = []
+  inquiries: Inquiry[] = []
   /** 工作流程图（审批流程）：节点、连线、审批人、所需附件 */
-  flows: any[] = []
+  flows: Flow[] = []
   /** 履约成本：每个项目一条，记各合同包的责任成本、签订价、收入和汇率 */
-  costs: any[] = []
+  costs: Cost[] = []
   settings: any = structuredClone(DEFAULT_SETTINGS)
   /** 启动时读数据遇到的问题（文件损坏等），界面上提示一次 */
   loadProblems: string[] = []
@@ -372,7 +374,7 @@ export class Store {
       if (c.companyId || !c.org?.trim()) continue
       let co = this.companies.find((x) => x.name === c.org.trim())
       if (!co) {
-        co = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8), name: c.org.trim(), unitType: '其他', createdAt: new Date().toISOString() }
+        co = { id: newId(), name: c.org.trim(), unitType: '其他', createdAt: new Date().toISOString() }
         this.companies.push(co)
       }
       c.companyId = co.id

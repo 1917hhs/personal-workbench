@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { api, uid, useApp, useRemember } from '../lib'
 import { Empty, LazyList, Modal, Tabs } from '../ui'
-import Companies, { Avatar, CompanyPicker, Copyable, statusCls } from './Companies'
+import Companies from './Companies'
+import { Avatar, CompanyPicker, Copyable, statusCls } from '../components/company'
 
 export function ContactDialog({ contact, onClose, onSaved, companyId }: { contact?: any; onClose: () => void; onSaved?: (c: any) => void; companyId?: string }) {
   const { saveContact, toast } = useApp()

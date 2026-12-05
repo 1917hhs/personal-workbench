@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react'
 import { daysBetween, useApp, ymd } from '../lib'
 import { LazyList, Tabs } from '../ui'
-import { toUsd } from './Inquiries'
-import { statusCls } from './Companies'
+import { toUsd } from '../../../shared/util'
+import { statusCls } from '../components/company'
 
 const INQ_CLS: Record<string, string> = { 编制中: '', 询价中: ' blue', 比价中: ' amber', 已定标: ' good', 取消: '' }
 const money = (v: number | null | undefined, cur = '') => (v == null || !isFinite(v) ? '—' : `${Math.round(v).toLocaleString()}${cur ? ' ' + cur : ''}`)

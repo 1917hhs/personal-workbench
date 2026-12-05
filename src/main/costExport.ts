@@ -259,7 +259,7 @@ export function buildLedgerBook(store: Store, req: { country?: string; signedOnl
   const countries: string[] = store.settings?.supplierOptions?.countries || ['中国', '土耳其', '阿塞拜疆', '沙特', '其他']
   const co = (id?: string) => store.companies.find((c) => c.id === id)?.name || ''
   const s = (req.q || '').toLowerCase()
-  const all = store.costs.flatMap((r: any) => {
+  const all = store.costs.flatMap((r) => {
     const p = store.projects.find((x) => x.id === r.projectId)
     if (!p) return []
     const txt = `${p.name || ''} ${p.location || ''}`

@@ -88,7 +88,7 @@ export function purgeMedia(store: Store, owner: string) {
 
 // ---------- 引用 ----------
 
-export type RefTarget = { kind: 'lib'; id: string } | { kind: 'proj'; pid: string; rel: string }
+export type RefTarget = { kind: 'lib'; id: string } | { kind: 'proj'; pid: string; rel: string } | { kind: 'abs'; path: string }
 
 const attr = (tag: string, k: string) => {
   const m = tag.match(new RegExp(`\\s${k}="([^"]*)"`))
@@ -105,7 +105,7 @@ export function refsIn(html: string) {
 }
 
 const hits = (r: ReturnType<typeof refsIn>[number], t: RefTarget) =>
-  t.kind === 'lib' ? r.kind === 'lib' && r.id === t.id : r.kind === 'proj' && r.pid === t.pid && (r.rel === t.rel || String(r.rel).startsWith(t.rel + '/'))
+  t.kind === 'lib' ? r.kind === 'lib' && r.id === t.id : t.kind === 'proj' ? r.kind === 'proj' && r.pid === t.pid && (r.rel === t.rel || String(r.rel).startsWith(t.rel + '/')) : false
 
 /**
  * 哪些备忘录引用了这个文件（项目里删文件夹时，文件夹里的文件被引用也算）。
@@ -126,7 +126,8 @@ export function findRefs(store: Store, t: RefTarget) {
   // 待办里关联的文件 / 文件夹（记的是完整路径）
   let abs = ''
   try {
-    if (t.kind === 'lib') {
+    if (t.kind === 'abs') abs = String(t.path || '')
+    else if (t.kind === 'lib') {
       const it = store.library.find((x) => x.id === t.id)
       if (it) abs = libAbs(store, it)
     } else {
@@ -143,6 +144,27 @@ export function findRefs(store: Store, t: RefTarget) {
         return n === a || n.startsWith(a + path.sep)
       })
       if (f.length) out.push({ where: '待办', id: td.id, title: '待办「' + td.title + '」', files: [...new Set<string>(f.map((x: any) => x.name))] })
+    }
+    const inside = (p: any) => {
+      if (typeof p !== 'string' || !p) return false
+      const n = path.resolve(p).toLowerCase()
+      return n === a || n.startsWith(a + path.sep)
+    }
+    // 资料库里引用了它的资料（不复制、原文件关联的那种）
+    for (const it of store.library) {
+      if (!it.ref || (t.kind === 'lib' && it.id === t.id) || !inside(it.ref)) continue
+      out.push({ where: '资料库', id: it.id, title: '资料库「' + (it.dir ? it.dir.replace(/\//g, ' / ') + ' / ' : '') + it.name + '」', files: [] })
+    }
+    // 询价的询价文件 / 回价文件、单位的入库资料 / 项目经验里挂着它
+    if (t.kind !== 'lib') {
+      for (const x of store.inquiries) {
+        const f = [...(x.versions || []).flatMap((v: any) => v.files || []), ...(x.quotes || []).flatMap((q: any) => q.files || [])].filter(inside)
+        if (f.length) out.push({ where: '询价', id: x.id, title: '询价「' + x.name + '」', files: [...new Set<string>(f.map((p: string) => path.basename(p)))] })
+      }
+      for (const c of store.companies) {
+        const f = [...(c.docs || []).flatMap((d: any) => d.files || []), ...(c.experience || []).flatMap((e: any) => e.files || [])].filter(inside)
+        if (f.length) out.push({ where: '单位', id: c.id, title: '单位「' + c.name + '」', files: [...new Set<string>(f.map((p: string) => path.basename(p)))] })
+      }
     }
   }
   return out

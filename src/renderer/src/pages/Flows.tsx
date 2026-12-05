@@ -2,15 +2,15 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, errMsg, flushers, uid, useApp, useRemember } from '../lib'
 import { Empty, Tabs } from '../ui'
 import RefPicker from './RefPicker'
+import type { Flow, FlowAttachment, FlowEdge, FlowNode, FlowPerson } from '../../../shared/types'
 
 // 工作流程：把公司的审批流程画成流程图，记下每一步找谁审批、要交哪些附件、多长时间、注意什么，
 // 下次办事直接翻出来看，不用每次去问人。数据结构见 src/main/flow.ts。
 
-type Person = { name: string; role: string; contactId?: string }
-type Att = { name: string; required: boolean; note: string; ref?: Record<string, string> }
-type FNode = { id: string; type: 'step' | 'group' | 'title'; x: number; y: number; w: number; h: number; label: string; color?: string; approvers: Person[]; attachments: Att[]; duration: string; note: string }
-type FEdge = { id: string; from: string; to: string; label: string; approvers: Person[]; attachments: Att[]; note: string }
-type Flow = { id: string; name: string; desc: string; nodes: FNode[]; edges: FEdge[]; createdAt?: string; updatedAt?: string }
+type Person = FlowPerson
+type Att = FlowAttachment
+type FNode = FlowNode
+type FEdge = FlowEdge
 type Sel = { kind: 'node' | 'edge'; id: string } | null
 
 const GRID = 10

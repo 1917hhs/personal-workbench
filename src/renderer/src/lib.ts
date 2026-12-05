@@ -1,4 +1,6 @@
 import { createContext, useContext, useEffect } from 'react'
+import type { Company, Contact, Cost, Flow, FocusSession, Inquiry, LibraryItem, Project, Sticky, Todo } from '../../shared/types'
+export type { FileLink } from '../../shared/types'
 
 declare global {
   interface Window {
@@ -15,7 +17,7 @@ declare global {
 
 export const api = window.api
 
-export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
+export { newId as uid } from '../../shared/util'
 
 /**
  * 解析经纬度（WGS-84），支持：
@@ -179,16 +181,16 @@ export function errMsg(e: any) {
 // ---------- 全局数据 ----------
 export interface AppData {
   settings: any
-  projects: any[]
-  todos: any[]
-  stickies: any[]
-  contacts: any[]
-  library: any[]
-  focus: any[]
-  companies: any[]
-  inquiries: any[]
-  flows: any[]
-  costs?: any[]
+  projects: Project[]
+  todos: Todo[]
+  stickies: Sticky[]
+  contacts: Contact[]
+  library: LibraryItem[]
+  focus: FocusSession[]
+  companies: Company[]
+  inquiries: Inquiry[]
+  flows: Flow[]
+  costs?: Cost[]
   /** 项目里加了星标的文件 / 文件夹 */
   stars?: { projectId: string; projectName: string; rel: string; name: string; dir: boolean; exists: boolean }[]
   libraryDir: string
@@ -249,7 +251,6 @@ export const normPath = (p: string) => p.replace(/\//g, '\\').replace(/\\+$/, ''
 /** 「复制为引用」的内容：项目里或资料库里都可以复制，再到项目文件夹上「粘贴引用」 */
 export const clip = { ref: null as string | null, dir: false }
 /** 待办等处关联的文件 / 文件夹：只记完整路径 */
-export type FileLink = { path: string; name: string; dir?: boolean; libId?: string }
 
 /** 一个完整路径在软件里的位置：项目导图里的节点，或资料库里的条目；都不是返回 null */
 export function navOfPath(data: AppData, abs: string, libId?: string): Nav | null {
@@ -308,3 +309,6 @@ export const refWarn = (refs: { title: string; files: string[] }[]) =>
         .join('\n') +
       (refs.length > 12 ? `\n…还有 ${refs.length - 12} 处` : '')
     : ''
+
+/** 中文排序比较器：建一次反复用，比每次 localeCompare(…, 'zh-CN') 快很多 */
+export const zhSort = new Intl.Collator('zh-CN').compare

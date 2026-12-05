@@ -198,7 +198,7 @@ export function TodoRow({ t, showProject = true, stacked = false }: { t: any; sh
     for (const r of refs) {
       if (r['data-ref'] === 'lib') {
         const it = data.library.find((x) => x.id === r['data-id'])
-        if (it) out.push({ path: joinPath(data.libraryDir, it.file), name: it.name || r['data-name'], libId: it.id })
+        if (it) out.push({ path: it.ref || joinPath(data.libraryDir, it.file), name: it.name || r['data-name'], libId: it.id })
       } else {
         const p = data.projects.find((x) => x.id === r['data-pid'])
         if (p?.rootPath) out.push({ path: joinPath(p.rootPath, r['data-rel']), name: r['data-name'], dir: r['data-dir'] === '1' })
