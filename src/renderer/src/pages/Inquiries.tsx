@@ -370,7 +370,15 @@ function InquiryDetail({ x, onDeleted, onExport }: { x: any; onDeleted: () => vo
                               </span>
                               {r.verify === '待核实' && <span className="tag red" style={{ marginLeft: 4 }} title={r.issues || ''}>待核实</span>}
                               {(r.files || []).map((f: string) => (
-                                <div key={f} className="click round-file" title={f} onClick={() => api.call('shell:openPath', f)}>
+                                <div
+                                  key={f}
+                                  className="click round-file"
+                                  title={f + '\n单击打开，右键在文件夹中显示，可直接拖到微信 / 邮件里'}
+                                  draggable
+                                  onDragStart={(e) => (e.preventDefault(), api.startDragAbs(f))}
+                                  onClick={() => api.call('shell:openPath', f)}
+                                  onContextMenu={(e) => (e.preventDefault(), api.call('shell:reveal', f))}
+                                >
                                   📎 {fname(f)}
                                 </div>
                               ))}
