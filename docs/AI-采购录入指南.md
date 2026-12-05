@@ -9,7 +9,7 @@
                  ├─ 询价文件版次 versions[]   我方发出的 RFQ、清单、图纸、技术要求，按 V1、V2… 排，新版生效、旧版作废
                  ├─ 发包记录 sends[]          发给了哪家单位，状态：已发送 / 已回价 / 未回复 / 放弃报价
                  └─ 回价 quotes[]             每家单位每一轮的报价
-单位 company（供应商、业主、设计院等）── 联系人 contact、入库资料 docs、项目经验 experience
+单位 company（供应商、业主、设计院等）── 联系人 contact、资料 docs（入库资料 + 其他资料）、项目经验 experience
 ```
 
 | 对象 | 关键字段 | 说明 |
@@ -18,7 +18,7 @@
 | 询价文件版次 | version, date, summary, files | 用 `add_inquiry_version` 添加，文件会复制到「03 询价文件/<询价>/V<n>」 |
 | 发包记录 | companyId, date, channel, deadline, status | 用 `add_send`；录回价时没有发包记录会自动补 |
 | 回价 quote | companyId, amount, currency, rate, tax, taxRate, amountWithTax, date, round, versionNo, quoteNo, validTo, leadDays, payment, scopeNote, deviation, verify, issues, files | 见第 4 节 |
-| 单位 company | name, enName, unitType, category, specialties, serviceCountries, status, grade | 用 `list_companies` 查重，没有再 `add_company` |
+| 单位 company | name, enName, unitType, category, role, specialties, serviceCountries, regCountry, status, grade, source | 用 `list_companies` 查重，没有再 `add_company`；资料见第 5 节 |
 
 不要直接改数据文件（companies.json、inquiries.json 等）：软件运行时会覆盖，用户也看不到、撤销不了。一律通过 MCP 工具写入。
 
@@ -66,7 +66,41 @@
 - 有效期很短（如 3 个工作日）且已过期。
 - 范围不全、单位或数量和询价文件对不上。
 
-## 5. 示例：示例光伏项目 POT（试桩）
+## 5. 单位与入库资料
+
+### 5.1 新增供应商
+
+用户给名片、公司介绍、聊天截图让你「加到供应商库」时：
+
+1. `list_companies` 查重（名称、英文名都查），已有就用 `update_company` 补信息（备注用 appendNote，不覆盖）。
+2. 没有就 `add_company`：
+   - category：分包类 / 物资类 / 服务类 / 设备类；role：专业分包商、劳务分包商、制造商、经销商、服务商等。
+   - specialties、serviceCountries、regCountry 按资料填；status 用户没说就是「名录收集」（还没入库）。
+   - source 写清在哪认识、什么时候（如「某展会上结识」「某项目回价」）；products 写供应产品 / 服务；资质编号、规模等写 note。
+3. 名片上的人用 `add_contact`（绑定 companyId，写职务、电话、邮箱，主要联系人设 primary）。
+4. 对方给的文件用 `add_company_doc` 挂到单位下，按 5.2 分清是不是入库资料。
+
+### 5.2 入库资料 ≠ 供应商资料
+
+「入库资料」是按资料库「模板、标准/入库资料模板」要交的那几样，不是对方发来的所有资料：
+
+| 入库资料（资料类型） | 要求 | 模板 |
+| --- | --- | --- |
+| 营业执照 | **必须** | 营业执照（旧数据里叫「工商注册」的也算） |
+| 分供方资料审查表 | **必须** | 分供方资料审查表；**土耳其公司**可以用土耳其语版（Tedarikçi Bilgi ve Belge İnceleme Formu） |
+| 实地考察报告 | **劳务分包必须**；专业分包可以不做；物资 / 设备 / 服务类不要求 | 分供方实地考察报告（分包类） |
+
+- 公司简介、宣传 PPT、产品手册、体系认证、业绩证明、财务资料等 = **其他资料**，有用但不算入库资料。资料类型记「公司简介」「体系认证」「业绩证明」「其他」等，不要记成上面三种。
+- 审查表、考察报告里的信息（注册号、注册资金、业绩、经营范围）能补到单位字段或项目经验的就补上。
+- `get_company` 返回的 onboarding 是这家单位的入库资料清单（哪些已有、哪些还缺），onboardingTemplates 是模板文件位置。用户问「还缺什么资料」「能不能入库」时用它回答。
+- 入库资料齐了不等于已入库：入库状态（status）由用户决定，不要自己改成「已入库」。
+- 模板里还有一份「相关信息及联系方式」（分供方资源库汇总表：单位名称、联系人、号码、微信、邮箱、类别、主营国别、主营范围、考察时间、是否入库、名片），对应软件里单位 + 联系人的字段，不用单独挂。
+
+### 5.3 往来记录
+
+和供应商的邮件、WhatsApp、微信、电话往来，用 `add_send_log` 记在对应询价的那家单位下：对方来信记「对方」，我方回复记「我方」，写日期、时间（有就写）、渠道、联系人和一两句话的内容概要，不贴原文。回价本身用 `add_quote`，不在往来里重复。
+
+## 6. 示例：示例光伏项目 POT（试桩）
 
 以下公司名、编号和金额均为虚构，只用来说明录法。
 

@@ -1037,3 +1037,8 @@ tr.drop-row.over td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
 .log-form { margin-top: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
 .log-who { display: inline-block; margin-right: 8px; padding: 0 6px; border-radius: 4px; background: var(--bg); border: 1px solid var(--line); font-size: 11.5px; color: var(--text-2); cursor: pointer; }
 .log-who:hover { border-color: var(--accent); color: var(--accent); }
+
+/* 单位：入库资料清单 */
+.onboard { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+.onboard-item { gap: 8px; padding: 3px 0; align-items: center; }
+

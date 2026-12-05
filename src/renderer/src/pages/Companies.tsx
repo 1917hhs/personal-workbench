@@ -3,6 +3,7 @@ import { api, errMsg, refWarn, uid, useApp, useRemember, ymd, zhSort } from '../
 import { ask, Empty, LazyList, Tabs } from '../ui'
 import { useSup, Avatar, Copyable, statusCls, companyStats, allCompanyStats } from '../components/company'
 import { Files } from '../components/Files'
+import { ONBOARD_DOC_TYPES, isOnboardType, onboardingChecklist, onboardingMissing } from '../../../shared/onboarding'
 
 // 单位库：业主、供应商、设计咨询、施工单位……都是「单位」，联系人绑定到单位。
 // 供应商的字段参照飞书多维表格「供应商库与询价台账」：类别、经营角色、专业标签、服务国家、
@@ -270,6 +271,15 @@ function CompanyPanel({ c, onClose, initTab, initDoc }: { c: any; onClose: () =>
     await setSub(key, sub(key).map((x: any) => (x.id === row.id ? { ...x, files: (x.files || []).filter((y: string) => y !== f) } : x)))
     if (!refs.length) await api.call('inquiry:trashFiles', [f]).catch(() => 0)
   }
+  // 入库资料清单（营业执照、资料审查表、劳务分包的实地考察报告）和资料库里的模板文件夹
+  const onboard = onboardingChecklist(c)
+  const tplDir = ((data.library as any[]).find((x) => /入库资料模板/.test(x.file || ''))?.file || '').split('/').slice(0, -1).join('/')
+  const newDoc = (type: string) => {
+    const id = uid()
+    setSub('docs', [{ id, type, name: '', verify: '待核实', files: [] }, ...sub('docs')])
+    setTab('docs')
+    setOpenSub(id)
+  }
   const docState = (d: any) => (!d.expireDate ? '' : d.expireDate < ymd() ? '已过期' : d.expireDate <= ymd(new Date(Date.now() + 60 * 86400000)) ? '即将到期' : '有效')
 
   return (
@@ -301,7 +311,7 @@ function CompanyPanel({ c, onClose, initTab, initDoc }: { c: any; onClose: () =>
               { id: 'contacts', label: `联系人 ${contacts.length || ''}` },
               ...(isSup
                 ? [
-                    { id: 'docs', label: `入库资料 ${sub('docs').length || ''}` },
+                    { id: 'docs', label: `资料 ${sub('docs').length || ''}${onboardingMissing(c).length ? ' ⚠' : ''}` },
                     { id: 'exp', label: `项目经验 ${sub('experience').length || ''}` }
                   ]
                 : []),
@@ -350,7 +360,7 @@ function CompanyPanel({ c, onClose, initTab, initDoc }: { c: any; onClose: () =>
                 <div><b>{s.sends}</b><span>发包</span></div>
                 <div><b>{s.quotes}</b><span>回价</span></div>
                 <div><b>{s.rate === null ? '–' : s.rate + '%'}</b><span>回价率</span></div>
-                <div><b>{sub('docs').length}</b><span>入库资料</span></div>
+                <div className="click" title={onboardingMissing(c).length ? '还缺：' + onboardingMissing(c).join('、') : '入库资料已齐'} onClick={() => setTab('docs')}><b>{onboard.filter((x) => x.done).length}/{onboard.length}</b><span>入库资料</span></div>
                 <div><b>{sub('experience').length}</b><span>项目经验</span></div>
               </div>
             )}
@@ -471,17 +481,13 @@ function CompanyPanel({ c, onClose, initTab, initDoc }: { c: any; onClose: () =>
             <div className="row">
               <button
                 className="btn small primary"
-                onClick={() => {
-                  const id = uid()
-                  setSub('docs', [{ id, type: '工商注册', name: '', verify: '待核实', files: [] }, ...sub('docs')])
-                  setOpenSub(id)
-                }}
+                onClick={() => newDoc('其他')}
               >
                 + 添加资料
               </button>
               <span className="faint" style={{ fontSize: 12 }}>点资料卡片展开编辑</span>
             </div>
-            {sub('docs').map((d: any) => (
+            {(() => { const docCard = (d: any) => (
               <div key={d.id} className={'sub-card doc-card' + (openSub === d.id ? ' open' : '')}>
                 <div className="row click" onClick={() => setOpenSub(openSub === d.id ? null : d.id)}>
                   <span className="tag">{d.type || '资料'}</span>
@@ -504,7 +510,7 @@ function CompanyPanel({ c, onClose, initTab, initDoc }: { c: any; onClose: () =>
                 {openSub === d.id && (
                 <>
                 <div className="grid2">
-                  {subField('docs', d, 'type', '资料类型', 'text', sup.docTypes)}
+                  {subField('docs', d, 'type', '资料类型', 'text', [...new Set([...ONBOARD_DOC_TYPES, ...sup.docTypes])])}
                   {subField('docs', d, 'name', '资料名称')}
                   {subField('docs', d, 'certNo', '证书编号')}
                   {subField('docs', d, 'issuer', '发证机构')}
@@ -522,7 +528,46 @@ function CompanyPanel({ c, onClose, initTab, initDoc }: { c: any; onClose: () =>
                 </>
                 )}
               </div>
-            ))}
+            )
+            const mine = sub('docs').filter((d: any) => isOnboardType(d.type))
+            const other = sub('docs').filter((d: any) => !isOnboardType(d.type))
+            return (
+              <>
+                {onboard.length > 0 && (
+                  <div className="co-block onboard">
+                    <div className="co-block-title row">
+                      入库资料清单
+                      <span className="spacer" style={{ flex: 1 }} />
+                      {tplDir && (
+                        <button className="btn small" title={'打开资料库「' + tplDir + '」'} onClick={() => api.call('library:openDir', tplDir).catch((e: any) => toast(errMsg(e)))}>
+                          📂 入库资料模板
+                        </button>
+                      )}
+                    </div>
+                    {onboard.map((x) => (
+                      <div key={x.key} className="row onboard-item">
+                        <span className={'tag' + (x.done ? ' good' : x.need === 'required' ? ' red' : '')}>{x.done ? '✓ 已有' : x.need === 'required' ? '缺' : '可选'}</span>
+                        <b>{x.label}</b>
+                        {x.hint && <span className="faint">{x.hint}</span>}
+                        {!x.done && (
+                          <button className="btn small" style={{ marginLeft: 'auto' }} onClick={() => newDoc(x.key === 'license' ? '营业执照' : x.key === 'review' ? '分供方资料审查表' : '实地考察报告')}>
+                            + 添加
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {mine.map(docCard)}
+                {other.length > 0 && (
+                  <div className="co-block-title" style={{ marginTop: 6 }}>
+                    其他资料 <span className="faint">公司简介、宣传册、证书等，不算入库资料</span>
+                  </div>
+                )}
+                {other.map(docCard)}
+              </>
+            )
+            })()}
           </>
         )}
 

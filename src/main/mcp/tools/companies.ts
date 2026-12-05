@@ -5,6 +5,7 @@ import { companyStats, normName, storeCompanyFiles } from '../../procure'
 import { record, type Tool } from '../core'
 import type { Ctx } from '../ctx'
 import { newId } from '../../../shared/util'
+import { onboardingChecklist } from '../../../shared/onboarding'
 
 // 单位 / 供应商
 export default function companiesTools(store: Store, c: Ctx): Tool[] {
@@ -46,7 +47,7 @@ export default function companiesTools(store: Store, c: Ctx): Tool[] {
     },
     {
       name: 'get_company',
-      description: '查看一个单位的全部信息：基本信息、联系人、入库资料（含到期日、核实状态、附件路径）、项目经验、参与过的询价及报价。',
+      description: '查看一个单位的全部信息：基本信息、联系人、资料（docs，含到期日、核实状态、附件路径）、项目经验、参与过的询价及报价。onboarding 是入库资料清单（营业执照、分供方资料审查表、劳务分包的实地考察报告）哪些已有、哪些还缺；onboardingTemplates 是资料库里入库资料模板的位置。',
       inputSchema: obj({ companyId: str }, ['companyId']),
       run: ({ companyId }) => {
         const c = store.companies.find((x) => x.id === companyId)
@@ -61,7 +62,15 @@ export default function companiesTools(store: Store, c: Ctx): Tool[] {
             quotes: (q.quotes || []).filter((r: any) => r.companyId === c.id),
             awarded: q.awardedCompanyId === c.id
           }))
-        return { ...c, contacts: store.contacts.filter((x) => x.companyId === c.id), inquiries: inq, stats: companyStats(store, c.id) }
+        const tpl = store.library.filter((x) => /入库资料模板/.test(x.file || ''))
+        return {
+          ...c,
+          contacts: store.contacts.filter((x) => x.companyId === c.id),
+          inquiries: inq,
+          stats: companyStats(store, c.id),
+          onboarding: onboardingChecklist(c),
+          onboardingTemplates: tpl.map((x) => x.file)
+        }
       }
     },
     {
@@ -184,7 +193,8 @@ export default function companiesTools(store: Store, c: Ctx): Tool[] {
       name: 'add_company_doc',
       write: true,
       description:
-        '给单位添加入库资料（营业执照、税务登记、公司简介、体系认证、业绩证明等）或项目经验的附件。files 是本机文件的绝对路径，会复制到「供应商与联系人/<单位>/入库资料|项目经验」统一存放。' +
+        '给单位添加资料或项目经验的附件。files 是本机文件的绝对路径，会复制到「供应商与联系人/<单位>/入库资料|项目经验」统一存放。' +
+        '资料分两种，用 type 区分：入库资料 = 营业执照 / 分供方资料审查表 / 实地考察报告（按资料库「入库资料模板」填的那几样）；其他资料 = 公司简介、宣传册、体系认证、业绩证明等，不算入库资料。供应商发来的介绍 PPT、产品手册按「公司简介」或「其他」记，不要记成入库资料。规则见 get_procurement_guide 的「单位与入库资料」。' +
         '传 docId 是往已有的那条资料里追加文件（用 get_company 查 id）；不传就新建一条资料，核实状态默认「待核实」。',
       inputSchema: obj(
         {
@@ -192,7 +202,7 @@ export default function companiesTools(store: Store, c: Ctx): Tool[] {
           files: { type: 'array', items: str, description: '本机文件绝对路径' },
           kind: { type: 'string', enum: ['docs', 'experience'], description: 'docs = 入库资料（默认）；experience = 项目经验，只能配合 docId 往已有经验里加文件' },
           docId: str,
-          type: { ...str, description: '资料类型：工商注册 / 税务登记 / 分供方资料审查表 / 公司简介 / 体系认证 / 行业许可 / 业绩证明 / 财务资料 / 其他' },
+          type: { ...str, description: '资料类型。入库资料：营业执照 / 分供方资料审查表 / 实地考察报告；其他：税务登记 / 公司简介 / 体系认证 / 行业许可 / 业绩证明 / 财务资料 / 其他' },
           name: { ...str, description: '资料名称，默认用第一个文件名' },
           certNo: str,
           issuer: str,
