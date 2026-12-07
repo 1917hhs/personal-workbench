@@ -2,7 +2,8 @@ import type { Store } from '../../store'
 import fs from 'fs'
 import path from 'path'
 import { companyStats, normName, storeCompanyFiles } from '../../procure'
-import { record, type Tool } from '../core'
+import { dialog } from 'electron'
+import { record, session, type Tool } from '../core'
 import type { Ctx } from '../ctx'
 import { newId } from '../../../shared/util'
 import { onboardingChecklist } from '../../../shared/onboarding'
@@ -243,6 +244,88 @@ export default function companiesTools(store: Store, c: Ctx): Tool[] {
           store.save('companies')
         })
         return { docId: row.id, name: row.name, files: stored }
+      }
+    },
+    {
+      name: 'remove_company_doc',
+      write: true,
+      description:
+        '删除单位下的资料：传 files 只删这条资料里的这几个附件（完整路径或文件名，用 get_company 查），不传 files 就删掉整条资料。' +
+        '执行前软件会弹窗让用户确认，用户不同意就不删（会返回「用户没有同意」，不要换个方式再删）。' +
+        '附件文件不会直接删掉，而是移到工作台数据文件夹的 ai-backup 里；还被别的资料用着的文件只解除关联、不动文件。可以在「设置 → 智能体（AI）」的操作记录里撤销。',
+      inputSchema: obj(
+        {
+          companyId: str,
+          docId: str,
+          kind: { type: 'string', enum: ['docs', 'experience'], description: 'docs = 资料（默认）；experience = 项目经验' },
+          files: { type: 'array', items: str, description: '只删这些附件；不传就删整条' },
+          reason: { ...str, description: '为什么删，会显示在确认弹窗里' }
+        },
+        ['companyId', 'docId']
+      ),
+      run: async (a) => {
+        const i = store.companies.findIndex((x) => x.id === a.companyId)
+        if (i < 0) throw new Error('找不到单位：' + a.companyId)
+        const co = store.companies[i]
+        const kind: 'docs' | 'experience' = a.kind === 'experience' ? 'experience' : 'docs'
+        const list: any[] = (co as any)[kind] || []
+        const target = list.find((d) => d.id === a.docId)
+        if (!target) throw new Error('这家单位下找不到这条资料：' + a.docId)
+        const own: string[] = target.files || []
+        const wanted: string[] = (a.files || []).map((f: string) => String(f).trim()).filter(Boolean)
+        const same = (p: string, w: string) => path.resolve(p).toLowerCase() === path.resolve(w).toLowerCase() || path.basename(p).toLowerCase() === w.toLowerCase()
+        const unknown = wanted.filter((w) => !own.some((p) => same(p, w)))
+        if (unknown.length) throw new Error('这条资料里没有这些附件：' + unknown.join('；') + '。现有附件：' + own.map((p) => path.basename(p)).join('；'))
+        const whole = !wanted.length
+        const drop = whole ? own : own.filter((p) => wanted.some((w) => same(p, w)))
+        const label = target.name || target.type || '资料'
+
+        // 先征得用户同意
+        const win = session.win()
+        if (win) {
+          if (win.isMinimized()) win.restore()
+          win.show()
+          win.focus()
+        }
+        const opts = {
+          type: 'warning' as const,
+          title: 'AI 请求删除资料',
+          message: `${session.clientName || 'AI'} 想删除单位「${co.name}」的${whole ? `整条资料「${label}」` : `资料「${label}」里的 ${drop.length} 个附件`}，同意吗？`,
+          detail: [a.reason ? '原因：' + a.reason : '', drop.length ? '附件：\n' + drop.map((p) => '· ' + path.basename(p)).join('\n') : '（没有附件）', '', '文件会移到数据文件夹的 ai-backup 里，可以在 AI 操作记录里撤销。'].filter((s, k) => s || k > 1).join('\n'),
+          buttons: ['同意删除', '不同意'],
+          defaultId: 1,
+          cancelId: 1,
+          noLink: true
+        }
+        const r = win ? await dialog.showMessageBox(win, opts) : await dialog.showMessageBox(opts)
+        if (r.response !== 0) return '用户没有同意，没有删除。不要再用别的方式删除这些资料。'
+
+        // 还被别的资料引用的文件只解除关联
+        const before = structuredClone(co)
+        const rest = whole ? list.filter((d) => d.id !== target.id) : list.map((d) => (d.id === target.id ? { ...d, files: own.filter((p) => !drop.includes(p)) } : d))
+        ;(co as any)[kind] = rest
+        const inUse = new Set<string>()
+        for (const c2 of store.companies) for (const k of ['docs', 'experience']) for (const d of ((c2 as any)[k] || []) as any[]) for (const f of d.files || []) inUse.add(path.resolve(f).toLowerCase())
+        const moved: { from: string; to: string }[] = []
+        const bakDir = path.join(store.dataDir, 'ai-backup')
+        for (const p of drop) {
+          if (inUse.has(path.resolve(p).toLowerCase()) || !fs.existsSync(p)) continue
+          fs.mkdirSync(bakDir, { recursive: true })
+          const to = path.join(bakDir, newId() + '-' + path.basename(p))
+          fs.renameSync(p, to)
+          moved.push({ from: p, to })
+        }
+        store.companies[i] = { ...co }
+        store.save('companies')
+        record(store, 'remove_company_doc', `删除了单位「${co.name}」的${whole ? `资料「${label}」` : `资料「${label}」里的 ${drop.length} 个附件`}（用户已同意）`, () => {
+          for (const m of moved) if (fs.existsSync(m.to) && !fs.existsSync(m.from)) {
+            fs.mkdirSync(path.dirname(m.from), { recursive: true })
+            fs.renameSync(m.to, m.from)
+          }
+          store.companies = store.companies.map((x) => (x.id === before.id ? before : x))
+          store.save('companies')
+        })
+        return { removed: whole ? 'doc' : 'files', name: label, files: drop.map((p) => path.basename(p)), movedToBackup: moved.length }
       }
     }
   ]

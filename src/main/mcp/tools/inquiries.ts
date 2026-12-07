@@ -304,7 +304,7 @@ export default function inquiriesTools(store: Store, c: Ctx): Tool[] {
     },
     {
       name: 'get_procurement_guide',
-      description: '【录询价 / 回价前先读】采购录入指南：数据结构、标准流程、怎样判断询价文件和回价、回价各字段怎么填（不含税净价、KDV、有效期工作日）、常见疑点，以及一个完整示例。',
+      description: '【录询价 / 回价前先读】采购录入指南：数据结构、标准流程、怎样判断询价文件和回价、回价各字段怎么填（不含税净价、KDV、有效期工作日）、常见疑点，以及供应商与入库资料的规则。',
       inputSchema: obj({}),
       run: () => PROCUREMENT_GUIDE
     }

@@ -73,7 +73,7 @@ async function handleRpc(store: Store, msg: any) {
       return ok({
         resources: [
           { uri: 'profile://user', name: 'user-profile', title: '用户档案（开始工作前先读）', mimeType: 'text/markdown', description: '用户的工作习惯、工作流程和偏好' },
-          { uri: 'guide://procurement', name: 'procurement-guide', title: '采购录入指南（录询价 / 回价前先读）', mimeType: 'text/markdown', description: '数据结构、标准流程、字段填法、常见疑点和示例' }
+          { uri: 'guide://procurement', name: 'procurement-guide', title: '采购录入指南（录询价 / 回价前先读）', mimeType: 'text/markdown', description: '数据结构、标准流程、字段填法、常见疑点、供应商与入库资料' }
         ]
       })
     case 'resources/read':
