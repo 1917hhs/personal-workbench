@@ -229,7 +229,7 @@ export default function inquiriesTools(store: Store, c: Ctx): Tool[] {
           companyId: str,
           direction: { type: 'string', enum: ['对方', '我方'], description: '对方 = 对方来信；我方 = 我方回复 / 发出' },
           date: { ...str, description: 'YYYY-MM-DD，默认今天' },
-          time: { ...str, description: 'HH:MM，可不填' },
+          time: { ...str, description: 'HH:MM。尽量填：来信按邮件 / 截图上的时间；用户说「已发 / 已回复，记一下」的我方回复，填现在的时间。实在不知道才留空（软件会把它排在前一条后面）' },
           channel: { ...str, description: '邮件 / 微信 / WhatsApp / 电话 / 现场 / 其他' },
           content: { ...str, description: '大概内容，如「问 5.5 m 灯杆有没有专门图纸」' },
           contact: { ...str, description: '对方联系人姓名（我方回复时写发给谁）' },

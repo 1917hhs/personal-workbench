@@ -7,9 +7,35 @@ import { INQ } from './shared'
 /** who：对方 / 我方的联系人姓名；addr：邮箱、WhatsApp / 电话号码、微信号等 */
 type LogEntry = { id: string; date: string; time?: string; dir: '对方' | '我方'; channel?: string; who?: string; addr?: string; content: string }
 
-const logKey = (e: { date?: string; time?: string }) => (e.date || '') + ' ' + (e.time || '')
+/**
+ * 排序用的时间：没填时间的往来不再一律排到当天最前面，而是跟在它前一条记录（同一天、按记录先后）后面——
+ * 往来基本是按发生先后记的，「已回复，记一下」这类没写时间的就落在对方来信之后。
+ */
+type Ord = { date: string; at: string; seq: number }
+const ordOf = (log: LogEntry[]) => {
+  const m = new Map<string, Ord>()
+  let prev: Ord | null = null
+  log.forEach((e, i) => {
+    const date = e.date || ''
+    const at: string = e.time ? e.time : prev && prev.date === date ? prev.at : ''
+    prev = { date, at, seq: i }
+    m.set(e.id, prev)
+  })
+  return m
+}
+const cmpOrd = (a: Ord, b: Ord) => a.date.localeCompare(b.date) || a.at.localeCompare(b.at) || a.seq - b.seq
 
-const sortedLog = (s: any): LogEntry[] => [...(s.log || [])].sort((a, b) => logKey(a).localeCompare(logKey(b)))
+const sortedLog = (s: any): LogEntry[] => {
+  const log: LogEntry[] = s.log || []
+  const o = ordOf(log)
+  return [...log].sort((a, b) => cmpOrd(o.get(a.id)!, o.get(b.id)!))
+}
+
+/** 回价没有单独的时间字段，备注里写了「2026-12-04 20:43」这种的取出来 */
+const timeInNote = (date: string, note?: string) => {
+  const m = date && String(note || '').match(new RegExp(date + '\\s+(\\d{1,2}:\\d{2})'))
+  return m ? m[1].padStart(5, '0') : ''
+}
 
 /** 最后一条往来 */
 export const lastLog = (s: any) => sortedLog(s).slice(-1)[0]
@@ -45,12 +71,18 @@ export function SendLog({ x, s, quotes, onSave }: { x: any; s: any; quotes: any[
     const lastIn = sortedLog(s).filter((y) => y.dir === '对方').slice(-1)[0]
     return { id: uid(), date: ymd(), time: nowHM(), dir: last?.dir === '对方' ? '我方' : '对方', channel: last?.channel || s.channel || '邮件', who: lastIn?.who || '', addr: lastIn?.addr || '', content: '' }
   }
-  type Item = { key: string; date: string; time?: string; dir: '对方' | '我方'; channel?: string; who?: string; addr?: string; text: string; auto: boolean; e?: LogEntry }
+  type Item = { key: string; date: string; time?: string; dir: '对方' | '我方'; channel?: string; who?: string; addr?: string; text: string; auto: boolean; e?: LogEntry; o: Ord }
+  const ord = ordOf(log)
   const items: Item[] = [
-    ...(s.date ? [{ key: 'send', date: s.date, dir: '我方' as const, channel: s.channel, text: `发出询价${x.deadline || s.deadline ? `，回价截止 ${s.deadline || x.deadline}` : ''}`, auto: true }] : []),
-    ...quotes.map((r) => ({ key: r.id, date: r.date || '', dir: '对方' as const, channel: r.channel, text: `回价 第 ${r.round || 1} 轮：${Number(r.amount).toLocaleString()} ${r.currency || ''}${r.note ? '，' + r.note : ''}`, auto: true })),
-    ...log.map((e) => ({ key: e.id, date: e.date, time: e.time, dir: e.dir, channel: e.channel, who: e.who, addr: e.addr, text: e.content, auto: false, e }))
-  ].sort((a, b) => logKey(a).localeCompare(logKey(b)))
+    ...(s.date ? [{ key: 'send', date: s.date, dir: '我方' as const, channel: s.channel, text: `发出询价${x.deadline || s.deadline ? `，回价截止 ${s.deadline || x.deadline}` : ''}`, auto: true, o: { date: s.date, at: '', seq: -1 } }] : []),
+    ...quotes.map((r, i) => {
+      // 自己备注里没写时间的，用同一天另一份回价的时间（同一封邮件的几个方案）
+      const time = timeInNote(r.date || '', r.note) || quotes.filter((y) => y.date === r.date).map((y) => timeInNote(y.date || '', y.note)).find(Boolean) || ''
+      // 同一时刻的往来（如「发来报价」）排在回价前面
+      return { key: r.id, date: r.date || '', time, dir: '对方' as const, channel: r.channel, text: `回价 第 ${r.round || 1} 轮：${Number(r.amount).toLocaleString()} ${r.currency || ''}${r.note ? '，' + r.note : ''}`, auto: true, o: { date: r.date || '', at: time, seq: 100000 + i } }
+    }),
+    ...log.map((e) => ({ key: e.id, date: e.date, time: e.time, dir: e.dir, channel: e.channel, who: e.who, addr: e.addr, text: e.content, auto: false, e, o: ord.get(e.id)! }))
+  ].sort((a, b) => cmpOrd(a.o, b.o))
 
   const save = (raw: LogEntry) => {
     if (!raw.content.trim()) return
@@ -66,7 +98,11 @@ export function SendLog({ x, s, quotes, onSave }: { x: any; s: any; quotes: any[
         <div key={it.key} className={'log-item ' + (it.dir === '对方' ? 'in' : 'out') + (it.auto ? ' auto' : '')}>
           <span className="log-when">
             {it.date}
-            {it.time ? ' ' + it.time : ''}
+            {it.time ? (
+              ' ' + it.time
+            ) : it.e ? (
+              <span className="faint" title="没记时间，按记录先后排在前一条后面；点 ✎ 可以补上"> --:--</span>
+            ) : null}
           </span>
           <span className={'tag ' + (it.dir === '对方' ? 'blue' : '')}>{it.dir === '对方' ? '对方来' : '我方'}</span>
           {it.channel && <span className="faint log-ch">{it.channel}</span>}
