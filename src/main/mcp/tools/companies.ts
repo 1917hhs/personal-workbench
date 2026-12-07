@@ -11,11 +11,17 @@ import { onboardingChecklist } from '../../../shared/onboarding'
 // 单位 / 供应商
 export default function companiesTools(store: Store, c: Ctx): Tool[] {
   const { str, obj } = c
+  // 考察进度只能取设置里已有的选项
+  const checkStage = (v: unknown) => {
+    if (v === undefined || v === '') return
+    const all: string[] = store.settings.supplierOptions?.stage || []
+    if (!all.includes(String(v))) throw new Error(`没有「${v}」这个考察进度，可选：${all.join('、')}`)
+  }
   return [
     {
       name: 'list_companies',
       description:
-        '查单位库（供应商、业主、设计咨询、施工单位等）。可按关键词（名称 / 英文名 / 产品 / 专业）、单位类型、专业、服务国家、入库状态筛选。返回 id、类别、专业、入库状态、等级、联系方式、发包 / 回价次数。录回价前先用它确认供应商是否已存在。',
+        '查单位库（供应商、业主、设计咨询、施工单位等）。可按关键词（名称 / 英文名 / 产品 / 专业）、单位类型、专业、服务国家、入库状态筛选。返回 id、类别、专业、入库状态、考察进度、等级、联系方式、发包 / 回价次数。录回价前先用它确认供应商是否已存在。',
       inputSchema: obj({
         query: str,
         unitType: { ...str, description: '供应商 / 业主 / 设计咨询 / 施工单位 / 政府部门 / 专家单位 / 其他' },
@@ -38,6 +44,7 @@ export default function companiesTools(store: Store, c: Ctx): Tool[] {
             specialties: c.specialties || [],
             serviceCountries: c.serviceCountries || [],
             status: c.status || '',
+            stage: c.stage || '',
             grade: c.grade || '',
             phone: c.phone || '',
             email: c.email || '',
@@ -90,6 +97,7 @@ export default function companiesTools(store: Store, c: Ctx): Tool[] {
           serviceCountries: { type: 'array', items: str },
           regCountry: str,
           status: { ...str, description: '入库状态' },
+          stage: { ...str, description: '考察进度，取设置里已有的值，如 名录收集、已接洽、已询价／回价、已考察、已履约' },
           phone: str,
           email: str,
           website: str,
@@ -107,6 +115,7 @@ export default function companiesTools(store: Store, c: Ctx): Tool[] {
         const exist = store.companies.find((c) => normName(c.name) === normName(name) || (a.enName && normName(c.enName) === normName(a.enName)))
         if (exist) return { created: false, id: exist.id, name: exist.name, message: '这个单位已经存在，没有重复创建' }
         const opts = store.settings.supplierOptions || {}
+        checkStage(a.stage)
         const unitType = a.unitType || '供应商'
         const c: any = {
           id: newId(),
@@ -117,7 +126,7 @@ export default function companiesTools(store: Store, c: Ctx): Tool[] {
           experience: [],
           ...(unitType === '供应商' ? { status: (opts.status || [])[0] || '名录收集', stage: (opts.stage || [])[0] || '', grade: '待评价' } : {})
         }
-        for (const k of ['enName', 'category', 'role', 'regCountry', 'status', 'phone', 'email', 'website', 'city', 'address', 'products', 'source', 'note']) if (a[k]) c[k] = String(a[k])
+        for (const k of ['enName', 'category', 'role', 'regCountry', 'status', 'stage', 'phone', 'email', 'website', 'city', 'address', 'products', 'source', 'note']) if (a[k]) c[k] = String(a[k])
         for (const k of ['specialties', 'serviceCountries']) if (Array.isArray(a[k])) c[k] = a[k].map(String)
         store.companies.push(c)
         store.save('companies')
@@ -144,6 +153,7 @@ export default function companiesTools(store: Store, c: Ctx): Tool[] {
           serviceCountries: { type: 'array', items: str },
           regCountry: str,
           status: str,
+          stage: { ...str, description: '考察进度，取设置里已有的值，如 名录收集、已接洽、已询价／回价、已考察、已履约' },
           grade: str,
           phone: str,
           email: str,
@@ -158,6 +168,7 @@ export default function companiesTools(store: Store, c: Ctx): Tool[] {
       run: (a) => {
         const i = store.companies.findIndex((x) => x.id === a.companyId)
         if (i < 0) throw new Error('找不到单位：' + a.companyId)
+        checkStage(a.stage)
         const before = structuredClone(store.companies[i])
         const c = { ...store.companies[i] }
         const newName = String(a.name ?? '').trim()
@@ -168,7 +179,7 @@ export default function companiesTools(store: Store, c: Ctx): Tool[] {
           c.name = newName
         }
         const contactsBefore = renamed ? structuredClone(store.contacts) : null
-        for (const k of ['enName', 'category', 'role', 'regCountry', 'status', 'grade', 'phone', 'email', 'website', 'city', 'address', 'products']) if (a[k] !== undefined && a[k] !== '') c[k] = String(a[k])
+        for (const k of ['enName', 'category', 'role', 'regCountry', 'status', 'stage', 'grade', 'phone', 'email', 'website', 'city', 'address', 'products']) if (a[k] !== undefined && a[k] !== '') c[k] = String(a[k])
         for (const k of ['specialties', 'serviceCountries']) if (Array.isArray(a[k])) c[k] = [...new Set([...(c[k] || []), ...a[k].map(String)])]
         if (a.appendNote) c.note = [c.note, String(a.appendNote)].filter(Boolean).join('\n')
         store.companies[i] = c
