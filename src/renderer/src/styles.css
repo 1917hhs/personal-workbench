@@ -700,6 +700,12 @@ tr.drop-row.over td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
 .flow-item.on { background: #ccfbf1; }
 .flow-item-t { font-weight: 600; font-size: 14px; }
 .flow-item-s { font-size: 12px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+.flow-cat { display: flex; align-items: center; gap: 6px; padding: 6px 6px; margin-top: 4px; border-radius: 8px; cursor: pointer; user-select: none; font-size: 13px; font-weight: 700; color: var(--text-2); }
+.flow-cat:hover { background: var(--hover); }
+.flow-cat .arrow { width: 12px; flex: none; font-size: 10px; color: var(--text-3); transition: transform 0.12s; }
+.flow-cat.folded .arrow { transform: rotate(-90deg); }
+.flow-cat .n { font-weight: 400; font-size: 12px; color: var(--text-3); }
+.flow-cat-items { padding-left: 8px; }
 .flow-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .flow-editor { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 .flow-head { display: flex; align-items: center; gap: 10px; padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }

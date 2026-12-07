@@ -140,6 +140,14 @@ function route(a: FNode, b: FNode) {
   return { d: `M${x1},${y1} V${my} H${x2} V${y2}`, lx: x1 === x2 ? x1 + 4 : (x1 + x2) / 2, ly: my }
 }
 
+/** 列表里按分类分组时，名称开头重复的分类（如「中建沙特 · 」）省掉，免得每条都一样 */
+const shortName = (f: Flow) => {
+  const c = (f.category || '').trim()
+  const n = f.name || ''
+  if (!c || !n.startsWith(c)) return n
+  return n.slice(c.length).replace(/^[\s·・\-–—|｜:：、]+/, '') || n
+}
+
 const who = (ps: Person[]) => (ps || []).map((p) => p.name + (p.role ? `（${p.role}）` : '')).filter(Boolean)
 
 // ================= 页面 =================
@@ -160,8 +168,43 @@ export default function Flows({ focusId }: { focusId?: string }) {
     setCur(saved.id)
   }
   const lq = q.trim().toLowerCase()
-  const text = (f: Flow) => [f.name, f.desc, ...f.nodes.flatMap((n) => [n.label, n.note, ...who(n.approvers), ...(n.attachments || []).map((a) => a.name)]), ...f.edges.flatMap((e) => [e.label, ...who(e.approvers), ...(e.attachments || []).map((a) => a.name)])].join(' ').toLowerCase()
+  const text = (f: Flow) => [f.category || '', f.name, f.desc, ...f.nodes.flatMap((n) => [n.label, n.note, ...who(n.approvers), ...(n.attachments || []).map((a) => a.name)]), ...f.edges.flatMap((e) => [e.label, ...who(e.approvers), ...(e.attachments || []).map((a) => a.name)])].join(' ').toLowerCase()
   const list = flows.filter((f) => !lq || text(f).includes(lq))
+  // 按分类分组：有分类的按名称排在前面，「未分类」放最后；收起状态记在本机
+  const [folded, setFolded] = useState<string[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem('flowFolded') || '[]')
+    } catch {
+      return []
+    }
+  })
+  const toggle = (c: string) => {
+    const next = folded.includes(c) ? folded.filter((x) => x !== c) : [...folded, c]
+    setFolded(next)
+    localStorage.setItem('flowFolded', JSON.stringify(next))
+  }
+  const groups = useMemo(() => {
+    const m = new Map<string, Flow[]>()
+    for (const f of list) {
+      const c = (f.category || '').trim()
+      m.set(c, [...(m.get(c) || []), f])
+    }
+    return [...m.entries()].sort(([a], [b]) => (!a ? 1 : !b ? -1 : a.localeCompare(b, 'zh'))).map(([c, fs]) => ({ c, fs: fs.sort((a, b) => shortName(a).localeCompare(shortName(b), 'zh')) }))
+  }, [list])
+  const grouped = groups.some((g) => g.c)
+  const item = (f: Flow) => {
+    const steps = f.nodes.filter((n) => n.type === 'step').length
+    const people = new Set(f.nodes.flatMap((n) => who(n.approvers)).concat(f.edges.flatMap((e) => who(e.approvers)))).size
+    return (
+      <div key={f.id} className={'flow-item' + (f.id === cur ? ' on' : '')} onClick={() => setCur(f.id)} title={f.name}>
+        <div className="flow-item-t">{(grouped ? shortName(f) : f.name) || '未命名流程'}</div>
+        <div className="flow-item-s">
+          {steps} 步{people ? ` · ${people} 位审批人` : ''}
+          {f.desc ? ' · ' + f.desc : ''}
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="flow-wrap">
@@ -170,23 +213,26 @@ export default function Flows({ focusId }: { focusId?: string }) {
           <b style={{ fontSize: 16 }}>工作流程</b>
           <span className="faint" style={{ fontSize: 12 }}>{flows.length || ''}</span>
           <span className="spacer" />
-          <button className="btn small primary" onClick={() => create(blankFlow())}>＋ 新建</button>
+          <button className="btn small primary" title={flow?.category ? `新建到「${flow.category}」分类（可在右边改）` : '新建流程'} onClick={() => create({ ...blankFlow(), ...(flow?.category ? { category: flow.category } : {}) })}>＋ 新建</button>
         </div>
         <input className="input" placeholder="搜流程、步骤、审批人、附件…" value={q} onChange={(e) => setQ(e.target.value)} />
         <div className="flow-list">
-          {list.map((f) => {
-            const steps = f.nodes.filter((n) => n.type === 'step').length
-            const people = new Set(f.nodes.flatMap((n) => who(n.approvers)).concat(f.edges.flatMap((e) => who(e.approvers)))).size
-            return (
-              <div key={f.id} className={'flow-item' + (f.id === cur ? ' on' : '')} onClick={() => setCur(f.id)}>
-                <div className="flow-item-t">{f.name || '未命名流程'}</div>
-                <div className="flow-item-s">
-                  {steps} 步{people ? ` · ${people} 位审批人` : ''}
-                  {f.desc ? ' · ' + f.desc : ''}
-                </div>
-              </div>
-            )
-          })}
+          {!grouped
+            ? list.map(item)
+            : groups.map(({ c, fs }) => {
+                const key = c || '未分类'
+                const shut = folded.includes(key) && !lq
+                return (
+                  <div key={key}>
+                    <div className={'flow-cat' + (shut ? ' folded' : '')} onClick={() => toggle(key)} title={shut ? '展开' : '收起'}>
+                      <span className="arrow">▼</span>
+                      <span>{key}</span>
+                      <span className="n">{fs.length}</span>
+                    </div>
+                    {!shut && <div className="flow-cat-items">{fs.map(item)}</div>}
+                  </div>
+                )
+              })}
           {!list.length && <div className="faint" style={{ fontSize: 12, padding: 10 }}>{q ? '没有找到' : '还没有流程'}</div>}
         </div>
         <button className="btn small" style={{ alignSelf: 'flex-start' }} onClick={() => create(purchaseTemplate())} title="照着「采购管理」流程图建一份，可以在上面改">
@@ -620,9 +666,18 @@ function NodeBox({ n, sel, onDown, onResize, onLink }: { n: FNode; sel: boolean;
 function FlowInfo({ f, update, snapshot }: any) {
   const steps = f.nodes.filter((n: FNode) => n.type === 'step')
   const noWho = steps.filter((n: FNode) => !n.approvers?.length).length
+  const { data } = useApp()
+  const cats = useMemo(() => [...new Set((data.flows || []).map((x) => (x.category || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'zh')), [data.flows])
   return (
     <>
-      <div className="fp-title">流程说明</div>
+      <div className="fp-title">分类</div>
+      <datalist id="flow-cats">
+        {cats.map((c) => (
+          <option key={c} value={c} />
+        ))}
+      </datalist>
+      <input className="input" list="flow-cats" value={f.category || ''} placeholder="如：中建沙特、财务报销；留空 = 未分类" onFocus={snapshot} onChange={(e) => update((d: Flow) => void (d.category = e.target.value), false)} />
+      <div className="fp-title" style={{ marginTop: 14 }}>流程说明</div>
       <textarea className="input" rows={4} value={f.desc} placeholder="这个流程什么时候走、在哪个系统里提（如 OA → 采购 → 付款申请）、整体要多久……" onFocus={snapshot} onChange={(e) => update((d: Flow) => void (d.desc = e.target.value), false)} />
       <div className="faint" style={{ fontSize: 12, lineHeight: 1.8, marginTop: 10 }}>
         共 {steps.length} 个步骤、{f.edges.length} 条连线

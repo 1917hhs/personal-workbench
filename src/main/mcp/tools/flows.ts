@@ -11,12 +11,14 @@ export default function flowsTools(store: Store, c: Ctx): Tool[] {
     {
       name: 'list_flows',
       description: '列出用户记录的工作流程 / 审批流程（如采购付款审批、合同用印、报销）。返回名称、说明、步骤数。用户问「XX 要找谁审批」「要交什么材料」时先用它找到流程，再用 get_flow 看详情。',
-      inputSchema: obj({ query: { ...str, description: '关键词，会在流程名、步骤名、审批人、附件名里找' } }),
-      run: ({ query }) => {
+      inputSchema: obj({ query: { ...str, description: '关键词，会在分类、流程名、步骤名、审批人、附件名里找' }, category: { ...str, description: '只看这个分类（如「中建沙特」）' } }),
+      run: ({ query, category }) => {
         const q = String(query || '').trim().toLowerCase()
+        const c = String(category || '').trim()
         return store.flows
-          .filter((f) => !q || flowText(f).toLowerCase().includes(q))
-          .map((f) => ({ id: f.id, name: f.name || '', desc: f.desc || '', steps: flowSteps(f).length, updatedAt: f.updatedAt || '' }))
+          .filter((f) => !q || ((f.category || '') + ' ' + flowText(f)).toLowerCase().includes(q))
+          .filter((f) => !c || (f.category || '').trim() === c)
+          .map((f) => ({ id: f.id, category: f.category || '', name: f.name || '', desc: f.desc || '', steps: flowSteps(f).length, updatedAt: f.updatedAt || '' }))
       }
     },
     {
@@ -34,6 +36,7 @@ export default function flowsTools(store: Store, c: Ctx): Tool[] {
         }
         return {
           name: f.name || '',
+          category: f.category || '',
           desc: f.desc || '',
           steps: flowSteps(f).map((s) => ({ ...s, approvers: s.approvers.map(who), next: s.next.map((n) => ({ ...n, approvers: n.approvers.map(who) })) })),
           ...(layout
@@ -61,6 +64,7 @@ export default function flowsTools(store: Store, c: Ctx): Tool[] {
           flowId: { ...str, description: '要替换的流程 id；新建时不传' },
           name: str,
           desc: str,
+          category: { ...str, description: '分类（如「中建沙特」），流程列表按它分组；替换时不传就保留原分类。先 list_flows 看已有分类，尽量沿用' },
           title: { ...str, description: '图最上方的标题栏文字（按行列摆时用）' },
           sections: { type: 'array', items: obj({ title: str, fromRow: { type: 'number' }, toRow: { type: 'number' } }, ['title', 'fromRow', 'toRow']) },
           nodes: {
@@ -157,7 +161,8 @@ export default function flowsTools(store: Store, c: Ctx): Tool[] {
         })
         const time = new Date().toISOString()
         const name = String(a.name || '').trim() || '新流程'
-        const f = { ...(before || { id: newId(), createdAt: time }), name, desc: String(a.desc ?? before?.desc ?? ''), nodes, edges, updatedAt: time }
+        const category = String(a.category ?? before?.category ?? '').trim()
+        const f = { ...(before || { id: newId(), createdAt: time }), name, desc: String(a.desc ?? before?.desc ?? ''), category, nodes, edges, updatedAt: time }
         if (i >= 0) store.flows[i] = f
         else store.flows.push(f)
         store.save('flows')
@@ -166,6 +171,29 @@ export default function flowsTools(store: Store, c: Ctx): Tool[] {
           store.save('flows')
         })
         return { id: f.id, steps: flowSteps(f).length }
+      }
+    },
+    {
+      name: 'update_flow',
+      write: true,
+      description: '改流程的名称、分类、说明，不动流程图（节点和连线不变）。整理分类、批量归类用它，不要用 save_flow 整张重画。',
+      inputSchema: obj({ flowId: str, name: str, category: { ...str, description: '分类，传空字符串 = 移到未分类' }, desc: str }, ['flowId']),
+      run: (a) => {
+        const i = store.flows.findIndex((x) => x.id === a.flowId)
+        if (i < 0) throw new Error('找不到流程：' + a.flowId + '。先用 list_flows 查')
+        const before = structuredClone(store.flows[i])
+        const f = { ...before, updatedAt: new Date().toISOString() }
+        if (a.name !== undefined && String(a.name).trim()) f.name = String(a.name).trim()
+        if (a.category !== undefined) f.category = String(a.category).trim()
+        if (a.desc !== undefined) f.desc = String(a.desc)
+        store.flows[i] = f
+        store.save('flows')
+        const what = [a.name !== undefined && '名称', a.category !== undefined && '分类', a.desc !== undefined && '说明'].filter(Boolean).join('、') || '信息'
+        record(store, 'update_flow', `修改流程「${f.name}」的${what}`, () => {
+          store.flows = store.flows.map((x) => (x.id === before.id ? before : x))
+          store.save('flows')
+        })
+        return { id: f.id, name: f.name, category: f.category || '' }
       }
     },
     {

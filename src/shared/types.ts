@@ -299,6 +299,8 @@ export interface FlowEdge {
 export interface Flow extends Rec {
   name: string
   desc: string
+  /** 分类（如「中建沙特」）：流程列表按它分组、可收起；空 = 未分类 */
+  category?: string
   nodes: FlowNode[]
   edges: FlowEdge[]
 }
