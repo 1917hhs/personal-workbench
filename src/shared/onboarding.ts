@@ -4,9 +4,10 @@
 // - 入库资料 = 按资料库「入库资料模板」要交的那几样：营业执照、分供方资料审查表、（劳务分包）分供方实地考察报告；
 // - 其他资料 = 公司简介、宣传册、体系认证、业绩证明等，有用但不算入库资料。
 
-/** 入库资料对应的资料类型（营业执照兼容旧的「工商注册」） */
+/** 入库资料对应的资料类型。营业执照只认政府登记机关出具的执照（土耳其 = Ticaret Sicil Tasdiknamesi）；
+ *  旧的「工商注册」类型里混着商会证明、公报、税务证明，不再算营业执照 */
 export const ONBOARD_ITEMS = [
-  { key: 'license', label: '营业执照', types: ['营业执照', '工商注册'] },
+  { key: 'license', label: '营业执照', types: ['营业执照'] },
   { key: 'review', label: '分供方资料审查表', types: ['分供方资料审查表'] },
   { key: 'visit', label: '分供方实地考察报告', types: ['实地考察报告', '分供方实地考察报告'] }
 ] as const
@@ -38,7 +39,7 @@ export function onboardingChecklist(c: any): OnboardCheck[] {
   for (const it of ONBOARD_ITEMS) {
     let need: OnboardCheck['need'] = 'required'
     let hint = ''
-    if (it.key === 'license') hint = '必须有'
+    if (it.key === 'license') hint = isTurkish(c) ? '必须有；土耳其公司只认贸易登记处出具的商事登记证明（Ticaret Sicil Tasdiknamesi），商会证明、公报、税务证明不算' : '必须有；只认政府登记机关出具的执照'
     if (it.key === 'review') hint = isTurkish(c) ? '土耳其公司可以用土耳其语版（Tedarikçi Bilgi ve Belge İnceleme Formu）' : ''
     if (it.key === 'visit') {
       if (isLabor(c)) hint = '劳务分包必须实地考察'

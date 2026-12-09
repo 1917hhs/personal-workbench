@@ -214,7 +214,7 @@ export default function companiesTools(store: Store, c: Ctx): Tool[] {
           files: { type: 'array', items: str, description: '本机文件绝对路径' },
           kind: { type: 'string', enum: ['docs', 'experience'], description: 'docs = 入库资料（默认）；experience = 项目经验，只能配合 docId 往已有经验里加文件' },
           docId: str,
-          type: { ...str, description: '资料类型。入库资料：营业执照 / 分供方资料审查表 / 实地考察报告；其他：税务登记 / 公司简介 / 体系认证 / 行业许可 / 业绩证明 / 财务资料 / 其他' },
+          type: { ...str, description: '资料类型。入库资料：营业执照（只认政府登记机关出具的执照，土耳其只认 Ticaret Sicil Tasdiknamesi，样本见资料库「入库资料模板/5、营业执照.pdf」）/ 分供方资料审查表 / 实地考察报告；其他：税务登记 / 公司简介 / 体系认证 / 行业许可 / 业绩证明 / 财务资料 / 其他（商会证明、商业登记公报记这里）' },
           name: { ...str, description: '资料名称，默认用第一个文件名' },
           certNo: str,
           issuer: str,
@@ -255,6 +255,50 @@ export default function companiesTools(store: Store, c: Ctx): Tool[] {
           store.save('companies')
         })
         return { docId: row.id, name: row.name, files: stored }
+      }
+    },
+    {
+      name: 'update_company_doc',
+      write: true,
+      description:
+        '修改单位下一条资料的信息（不动附件）：资料类型、名称、核实状态、证书编号、发证机构、日期、范围、备注。只改传入的字段。' +
+        '常用于纠正资料类型，比如商会证明、公报、税务证明被误记成「营业执照」时改成「其他」/「税务登记」。',
+      inputSchema: obj(
+        {
+          companyId: str,
+          docId: str,
+          kind: { type: 'string', enum: ['docs', 'experience'], description: 'docs = 资料（默认）；experience = 项目经验' },
+          type: { ...str, description: '资料类型，取值同 add_company_doc' },
+          name: str,
+          verify: { type: 'string', enum: ['待核实', '已核实', '存疑'] },
+          certNo: str,
+          issuer: str,
+          issueDate: { ...str, description: 'YYYY-MM-DD' },
+          expireDate: { ...str, description: 'YYYY-MM-DD' },
+          scope: str,
+          note: str
+        },
+        ['companyId', 'docId']
+      ),
+      run: (a) => {
+        const i = store.companies.findIndex((x) => x.id === a.companyId)
+        if (i < 0) throw new Error('找不到单位：' + a.companyId)
+        const co = store.companies[i]
+        const kind: 'docs' | 'experience' = a.kind === 'experience' ? 'experience' : 'docs'
+        const list: any[] = (co as any)[kind] || []
+        const target = list.find((d) => d.id === a.docId)
+        if (!target) throw new Error('这家单位下找不到这条资料：' + a.docId)
+        const before = structuredClone(co)
+        const row = { ...target }
+        for (const k of ['type', 'name', 'verify', 'certNo', 'issuer', 'issueDate', 'expireDate', 'scope', 'note']) if (a[k] !== undefined && a[k] !== '') row[k] = String(a[k])
+        store.companies[i] = { ...co, [kind]: list.map((d) => (d.id === target.id ? row : d)) }
+        store.save('companies')
+        const what = row.type !== target.type ? `类型「${target.type}」→「${row.type}」` : '信息'
+        record(store, 'update_company_doc', `修改单位「${co.name}」的资料「${row.name}」${what}`, () => {
+          store.companies = store.companies.map((x) => (x.id === before.id ? before : x))
+          store.save('companies')
+        })
+        return { docId: row.id, name: row.name, type: row.type, verify: row.verify }
       }
     },
     {

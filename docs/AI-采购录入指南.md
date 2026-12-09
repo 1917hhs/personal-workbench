@@ -56,7 +56,8 @@
 2. 没有就 `add_company`：category（分包类 / 物资类 / 服务类 / 设备类）、role（专业分包商、劳务分包商、制造商、经销商等）、specialties、serviceCountries、regCountry；status 用户没说就是「名录收集」；source 写在哪认识、什么时候。
 3. 名片上的人 `add_contact`（绑定 companyId，主要联系人设 primary）。
 4. 对方给的文件 `add_company_doc` 挂到单位下，先分清是不是入库资料（见下）。
-5. 挂错、挂重复的用 `remove_company_doc` 删：软件弹窗请用户确认，不同意就不删，也不要换别的办法删；删掉的文件进 ai-backup，可撤销。
+5. 类型记错的用 `update_company_doc` 改（如商会证明误记成营业执照）。
+6. 挂错、挂重复的用 `remove_company_doc` 删：软件弹窗请用户确认，不同意就不删，也不要换别的办法删；删掉的文件进 ai-backup，可撤销。
 
 ### 入库资料 ≠ 供应商资料
 
@@ -64,7 +65,7 @@
 
 | 资料类型 | 要求 |
 | --- | --- |
-| 营业执照 | **必须**。土耳其公司的商事登记证明（Ticaret Sicil Tasdiknamesi）、商会营业活动证明（Faaliyet Belgesi）、商业登记公报、税务登记牌（Vergi Levhası）都记这一类（旧数据叫「工商注册」的也算） |
+| 营业执照 | **必须**。只认政府登记机关出具的执照：土耳其公司只认贸易登记处（T.C. … Ticaret Sicili Müdürlüğü）出具、MERSIS 电子签名的**商事登记证明 Ticaret Sicil Tasdiknamesi**。商会营业活动证明 / 商会登记（Faaliyet Belgesi、Oda Kayıt Sureti）、商业登记公报（Ticaret Sicil Gazetesi）、税务登记牌 / 纳税证明（Vergi Levhası、Vergi Mükellefiyet Yazısı）都**不算**营业执照：税务的记「税务登记」，商会证明和公报记「其他」。样本见资料库「模板、标准/入库资料模板/5、营业执照.pdf」。其他国家同理，只认政府登记机关出具的登记证明（如阿塞拜疆的国家登记摘录 Çıxarış） |
 | 分供方资料审查表 | **必须**；土耳其公司可以用土耳其语版（Tedarikçi Bilgi ve Belge İnceleme Formu） |
 | 实地考察报告 | **劳务分包必须**；专业分包可以不做；物资 / 设备 / 服务类不要求 |
 
