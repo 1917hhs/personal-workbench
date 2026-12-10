@@ -56,8 +56,9 @@
 2. 没有就 `add_company`：category（分包类 / 物资类 / 服务类 / 设备类）、role（专业分包商、劳务分包商、制造商、经销商等）、specialties、serviceCountries、regCountry；status 用户没说就是「名录收集」；source 写在哪认识、什么时候。
 3. 名片上的人 `add_contact`（绑定 companyId，主要联系人设 primary）。
 4. 对方给的文件 `add_company_doc` 挂到单位下，先分清是不是入库资料（见下）。
-5. 类型记错的用 `update_company_doc` 改（如商会证明误记成营业执照）。
-6. 挂错、挂重复的用 `remove_company_doc` 删：软件弹窗请用户确认，不同意就不删，也不要换别的办法删；删掉的文件进 ai-backup，可撤销。
+5. 业绩表、作品集里的项目用 `add_company_experience` 批量录成项目经验（资料里没写的字段留空）。
+6. 类型记错的用 `update_company_doc` 改（如商会证明误记成营业执照）。
+7. 挂错、挂重复的用 `remove_company_doc` 删：软件弹窗请用户确认，不同意就不删，也不要换别的办法删；删掉的文件进 ai-backup，可撤销。
 
 ### 入库资料 ≠ 供应商资料
 

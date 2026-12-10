@@ -230,7 +230,7 @@ export default function companiesTools(store: Store, c: Ctx): Tool[] {
         if (i < 0) throw new Error('找不到单位：' + a.companyId)
         const co = store.companies[i]
         const kind: 'docs' | 'experience' = a.kind === 'experience' ? 'experience' : 'docs'
-        if (kind === 'experience' && !a.docId) throw new Error('项目经验请先在软件里建好那条经验，再传 docId 追加文件')
+        if (kind === 'experience' && !a.docId) throw new Error('项目经验请先用 add_company_experience 建好那条经验，再传 docId 追加文件')
         const list: any[] = (co as any)[kind] || []
         const target = a.docId ? list.find((d) => d.id === a.docId) : null
         if (a.docId && !target) throw new Error('这家单位下找不到这条资料：' + a.docId)
@@ -255,6 +255,75 @@ export default function companiesTools(store: Store, c: Ctx): Tool[] {
           store.save('companies')
         })
         return { docId: row.id, name: row.name, files: stored }
+      }
+    },
+    {
+      name: 'add_company_experience',
+      write: true,
+      description:
+        '给单位批量添加项目经验（业绩）：每条写项目名称、业主、国家、城市、合同金额、币种、承担角色、工作范围、起止日期，可带附件。' +
+        '同一家单位下项目名称相同（忽略大小写和空格）的会跳过，不重复添加。一次调用算一步操作，可整体撤销。' +
+        '资料里没写的字段留空，不要猜（比如作品集没写年份就不填日期）。',
+      inputSchema: obj(
+        {
+          companyId: str,
+          items: {
+            type: 'array',
+            items: obj(
+              {
+                projectName: str,
+                owner: { ...str, description: '业主 / 委托方' },
+                country: str,
+                city: str,
+                amount: { type: 'number', description: '合同金额' },
+                currency: str,
+                role: { ...str, description: '承担角色，如 总包、专业分包、劳务分包' },
+                scope: { ...str, description: '工作范围' },
+                start: { ...str, description: 'YYYY-MM-DD 或 YYYY' },
+                end: { ...str, description: 'YYYY-MM-DD 或 YYYY；在建的留空' },
+                files: { type: 'array', items: str, description: '本机文件绝对路径，会复制到「供应商与联系人/<单位>/项目经验」' }
+              },
+              ['projectName']
+            )
+          }
+        },
+        ['companyId', 'items']
+      ),
+      run: (a) => {
+        const i = store.companies.findIndex((x) => x.id === a.companyId)
+        if (i < 0) throw new Error('找不到单位：' + a.companyId)
+        const co = store.companies[i]
+        const items: any[] = Array.isArray(a.items) ? a.items : []
+        if (!items.length) throw new Error('items 不能为空')
+        const missing = items.flatMap((it) => it.files || []).filter((f: string) => !f || !fs.existsSync(f) || !fs.statSync(f).isFile())
+        if (missing.length) throw new Error('找不到文件：' + missing.join('；'))
+        const key = (s: unknown) => String(s || '').toLowerCase().replace(/\s+/g, '')
+        const list: any[] = co.experience || []
+        const seen = new Set(list.map((e) => key(e.projectName)))
+        const added: any[] = []
+        const skipped: string[] = []
+        for (const it of items) {
+          const name = String(it.projectName || '').trim()
+          if (!name || seen.has(key(name))) {
+            skipped.push(name)
+            continue
+          }
+          seen.add(key(name))
+          const row: any = { id: newId(), projectName: name, files: it.files?.length ? storeCompanyFiles(store, co.name, 'experience', it.files) : [] }
+          for (const k of ['owner', 'country', 'city', 'currency', 'role', 'scope', 'start', 'end']) if (it[k]) row[k] = String(it[k])
+          if (typeof it.amount === 'number' && isFinite(it.amount)) row.amount = it.amount
+          added.push(row)
+        }
+        if (added.length) {
+          const before = structuredClone(co)
+          store.companies[i] = { ...co, experience: [...list, ...added] }
+          store.save('companies')
+          record(store, 'add_company_experience', `给单位「${co.name}」添加 ${added.length} 条项目经验`, () => {
+            store.companies = store.companies.map((x) => (x.id === before.id ? before : x))
+            store.save('companies')
+          })
+        }
+        return { added: added.length, skipped, ids: added.map((r) => r.id) }
       }
     },
     {
