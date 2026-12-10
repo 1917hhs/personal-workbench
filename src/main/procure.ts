@@ -5,6 +5,7 @@ import { purposeOf } from '../shared/compliance'
 import { uniqueTarget } from './files'
 import { assertUnlocked, retargetAbs } from './shared'
 import { toUsd } from '../shared/util'
+import { isOnboardType } from '../shared/onboarding'
 
 // 采购（单位 / 供应商、询价、发包、回价）在主进程里的公共逻辑：界面（ipc）和 AI 助手（mcp）共用。
 
@@ -68,12 +69,16 @@ export function storeInquiryFiles(store: Store, inquiry: { projectId?: string | 
   return out
 }
 
+/** 单位资料按类型放的文件夹：入库资料模板里的那几样放「入库资料」，其余放「其他资料」 */
+export const docFolder = (type?: string) => (isOnboardType(type) ? '入库资料' : '其他资料')
+
 /**
- * 单位的附件「上传」：复制到「供应商与联系人/<单位名>/入库资料|项目经验」，返回复制后的路径。
- * 已经在这个单位文件夹里的文件不再复制。
+ * 单位的附件「上传」：复制到「供应商与联系人/<单位名>/入库资料|其他资料|项目经验」，返回复制后的路径。
+ * 资料按 docType 分：入库资料模板里的类型进「入库资料」，其他进「其他资料」。
+ * 已经在这个单位文件夹里的文件不再复制（之后由 organizeCompanyDocFiles 挪到对应文件夹）。
  */
-export function storeCompanyFiles(store: Store, companyName: string, kind: 'docs' | 'experience', paths: string[]) {
-  const dir = path.join(store.companyDir, clean(companyName), kind === 'docs' ? '入库资料' : '项目经验')
+export function storeCompanyFiles(store: Store, companyName: string, kind: 'docs' | 'experience', paths: string[], docType?: string) {
+  const dir = path.join(store.companyDir, clean(companyName), kind === 'docs' ? docFolder(docType) : '项目经验')
   const coRoot = path.resolve(store.companyDir, clean(companyName)).toLowerCase() + path.sep
   const out: string[] = []
   for (const src of paths || []) {
@@ -303,6 +308,95 @@ export function organizeQuoteFiles(store: Store, inquiryIds?: string[]) {
     }
   }
   // 询价、成本、项目引用、待办里记的路径一起改
+  for (const m of moves) retargetAbs(store, m.from, m.to)
+  return moves.length
+}
+
+/**
+ * 单位资料文件按类型分文件夹：入库资料模板里的那几样（营业执照、分供方资料审查表、实地考察报告）放「入库资料」，
+ * 其余（税务登记、公司简介、体系认证、商会证明……）放「其他资料」。
+ * 只挪单位文件夹里「入库资料 / 其他资料 / 供应商附件（飞书导入）」下和单位根目录的文件；
+ * 同一个文件被几条资料引用时，只要有一条是入库资料就放「入库资料」；项目经验或别的单位也在用的文件不挪。
+ * 不传 companyIds 就整理全部（启动时跑一次，之后幂等）。返回挪动的文件数。
+ */
+export function organizeCompanyDocFiles(store: Store, companyIds?: string[]) {
+  const base = path.resolve(store.companyDir)
+  const lowBase = base.toLowerCase() + path.sep
+  const managed = ['入库资料', '其他资料', '供应商附件']
+  // 每个文件：被哪些单位引用、是不是入库资料、项目经验里有没有
+  const refs = new Map<string, { cos: Set<string>; onboard: boolean; exp: boolean }>()
+  const ref = (f: string) => {
+    const k = path.resolve(f).toLowerCase()
+    if (!refs.has(k)) refs.set(k, { cos: new Set(), onboard: false, exp: false })
+    return refs.get(k)!
+  }
+  for (const c of store.companies) {
+    for (const d of c.docs || [])
+      for (const f of d.files || [])
+        if (typeof f === 'string' && f) {
+          const r = ref(f)
+          r.cos.add(c.id)
+          if (isOnboardType(d.type)) r.onboard = true
+        }
+    for (const e of c.experience || [])
+      for (const f of e.files || [])
+        if (typeof f === 'string' && f) {
+          const r = ref(f)
+          r.cos.add(c.id)
+          r.exp = true
+        }
+  }
+  const moves: { from: string; to: string }[] = []
+  const oldDirs = new Set<string>()
+  for (let i = 0; i < store.companies.length; i++) {
+    const c = store.companies[i]
+    if (companyIds && !companyIds.includes(c.id)) continue
+    const map = new Map<string, string>() // 小写旧路径 → 新路径
+    for (const d of c.docs || []) {
+      for (const f of d.files || []) {
+        if (typeof f !== 'string' || !f) continue
+        const abs = path.resolve(f)
+        const low = abs.toLowerCase()
+        if (map.has(low) || !low.startsWith(lowBase)) continue
+        const segs = abs.slice(lowBase.length).split(path.sep) // [单位文件夹, (子文件夹…), 文件]
+        if (segs.length < 2 || (segs.length > 2 && !managed.includes(segs[1]))) continue
+        const r = refs.get(low)!
+        if (r.exp || r.cos.size > 1) continue
+        const dir = path.join(base, segs[0], r.onboard ? '入库资料' : '其他资料')
+        if (path.dirname(abs).toLowerCase() === dir.toLowerCase()) continue
+        try {
+          if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) continue
+          fs.mkdirSync(dir, { recursive: true })
+          const to = uniqueTarget(dir, path.basename(abs))
+          fs.renameSync(abs, to)
+          map.set(low, to)
+          moves.push({ from: abs, to })
+          oldDirs.add(path.dirname(abs))
+        } catch (e) {
+          console.error('按类型整理单位资料失败', abs, e)
+        }
+      }
+    }
+    if (!map.size) continue
+    const fix = (f: any) => (typeof f === 'string' ? map.get(path.resolve(f).toLowerCase()) || f : f)
+    store.companies[i] = { ...c, docs: (c.docs || []).map((d: any) => ({ ...d, files: (d.files || []).map(fix) })) }
+  }
+  if (!moves.length) return 0
+  store.save('companies')
+  // 挪空了的旧文件夹（飞书导入时一家一个子文件夹）删掉，往上清到单位文件夹为止
+  for (const d of [...oldDirs].sort((a, b) => b.length - a.length)) {
+    let cur = d
+    while (cur.toLowerCase().startsWith(lowBase) && cur.slice(lowBase.length).split(path.sep).length > 1) {
+      try {
+        if (fs.readdirSync(cur).length) break
+        fs.rmdirSync(cur)
+      } catch {
+        break
+      }
+      cur = path.dirname(cur)
+    }
+  }
+  // 待办、资料库引用、询价里记的路径一起改
   for (const m of moves) retargetAbs(store, m.from, m.to)
   return moves.length
 }

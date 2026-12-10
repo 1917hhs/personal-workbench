@@ -5,7 +5,7 @@ import { Readable } from 'stream'
 import { pathToFileURL } from 'url'
 import { Store } from './store'
 import { registerIpc } from './ipc'
-import { ensureInquiryPurpose, migrateCompanyFiles, organizeQuoteFiles, repairInquiryPaths } from './procure'
+import { ensureInquiryPurpose, migrateCompanyFiles, organizeCompanyDocFiles, organizeQuoteFiles, repairInquiryPaths } from './procure'
 import { mediaAbs } from './memo'
 import { errorLogPath, logError, readErrorLog } from './errlog'
 
@@ -155,6 +155,11 @@ app.whenReady().then(() => {
     migrateCompanyFiles(store)
   } catch (e) {
     console.error('迁移供应商附件失败', e)
+  }
+  try {
+    organizeCompanyDocFiles(store) // 单位资料按类型分「入库资料 / 其他资料」（旧数据整理一次，之后幂等）
+  } catch (e) {
+    console.error('整理单位资料文件夹失败', e)
   }
   try {
     ensureInquiryPurpose(store)

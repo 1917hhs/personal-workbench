@@ -1,5 +1,5 @@
 import type { Kind } from '../store'
-import { organizeQuoteFiles } from '../procure'
+import { organizeCompanyDocFiles, organizeQuoteFiles } from '../procure'
 import { upsert } from '../shared'
 import type { IpcCtx } from './ctx'
 
@@ -53,6 +53,7 @@ export function registerRecords({ store, h, all }: IpcCtx) {
       upsert(store[kind] as any[], x)
       store.save(kind)
       if (kind === 'inquiries') organizeQuoteFiles(store, [x.id]) // 回价文件挪到「第N轮」文件夹
+      if (kind === 'companies' && x.docs) organizeCompanyDocFiles(store, [x.id]) // 资料文件按类型挪到「入库资料 / 其他资料」
       // 界面可能只传改动的字段，按合并后的记录来判断
       const merged = (store[kind] as any[]).find((y) => y.id === x.id)
       if (kind === 'companies' && merged?.name && store.contacts.some((c) => c.companyId === x.id && c.org !== merged.name)) {

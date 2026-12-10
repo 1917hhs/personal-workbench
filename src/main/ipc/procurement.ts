@@ -16,7 +16,7 @@ export function registerProcurement({ store, getWin, h, all }: IpcCtx) {
     if (lp) throw new Error(`项目「${lp.name}」已锁定，里面的询价 / 回价文件不能删除，先解锁`)
     return trashInquiryFiles(store, paths)
   })
-  h('company:storeFiles', (name: string, kind: 'docs' | 'experience', paths: string[]) => storeCompanyFiles(store, name, kind, paths))
+  h('company:storeFiles', (name: string, kind: 'docs' | 'experience', paths: string[], docType?: string) => storeCompanyFiles(store, name, kind, paths, docType))
   h('company:openFolder', (name: string) => {
     const dir = path.join(store.companyDir, cleanName(name))
     fs.mkdirSync(dir, { recursive: true })

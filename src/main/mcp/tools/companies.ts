@@ -1,7 +1,7 @@
 import type { Store } from '../../store'
 import fs from 'fs'
 import path from 'path'
-import { companyStats, normName, storeCompanyFiles } from '../../procure'
+import { companyStats, normName, organizeCompanyDocFiles, storeCompanyFiles } from '../../procure'
 import { dialog } from 'electron'
 import { record, session, type Tool } from '../core'
 import type { Ctx } from '../ctx'
@@ -205,7 +205,7 @@ export default function companiesTools(store: Store, c: Ctx): Tool[] {
       name: 'add_company_doc',
       write: true,
       description:
-        '给单位添加资料或项目经验的附件。files 是本机文件的绝对路径，会复制到「供应商与联系人/<单位>/入库资料|项目经验」统一存放。' +
+        '给单位添加资料或项目经验的附件。files 是本机文件的绝对路径，会复制到「供应商与联系人/<单位>/入库资料|其他资料|项目经验」统一存放（入库资料模板里的类型进「入库资料」，其余进「其他资料」，改了类型文件会跟着挪）。' +
         '资料分两种，用 type 区分：入库资料 = 营业执照 / 分供方资料审查表 / 实地考察报告（按资料库「入库资料模板」填的那几样）；其他资料 = 公司简介、宣传册、体系认证、业绩证明等，不算入库资料。供应商发来的介绍 PPT、产品手册按「公司简介」或「其他」记，不要记成入库资料。规则见 get_procurement_guide 的「单位与入库资料」。' +
         '传 docId 是往已有的那条资料里追加文件（用 get_company 查 id）；不传就新建一条资料，核实状态默认「待核实」。',
       inputSchema: obj(
@@ -236,9 +236,8 @@ export default function companiesTools(store: Store, c: Ctx): Tool[] {
         if (a.docId && !target) throw new Error('这家单位下找不到这条资料：' + a.docId)
         const missing = (a.files || []).filter((f: string) => !f || !fs.existsSync(f) || !fs.statSync(f).isFile())
         if (missing.length) throw new Error('找不到文件：' + missing.join('；'))
-        const stored = storeCompanyFiles(store, co.name, kind, a.files || [])
+        const stored = storeCompanyFiles(store, co.name, kind, a.files || [], target ? target.type : a.type || '其他')
         if (!stored.length) throw new Error('没有可添加的文件')
-        const before = structuredClone(co)
         let row: any
         if (target) {
           row = { ...target, files: [...new Set([...(target.files || []), ...stored])] }
@@ -250,11 +249,17 @@ export default function companiesTools(store: Store, c: Ctx): Tool[] {
         }
         store.companies[i] = { ...co }
         store.save('companies')
+        if (kind === 'docs') organizeCompanyDocFiles(store, [co.id]) // 单位文件夹里已有的文件也按类型归位
+        const now = (((store.companies.find((x) => x.id === co.id) as any)?.[kind] || []) as any[]).find((d) => d.id === row.id) || row
+        const added = (now.files || []).filter((f: string) => !(target?.files || []).includes(f))
+        // 撤销：新建的整条去掉，追加的只去掉这次加的文件（文件可能已被挪过，按现在的路径去）
         record(store, 'add_company_doc', `给单位「${co.name}」${target ? '追加' : '添加'}资料「${row.name}」`, () => {
-          store.companies = store.companies.map((x) => (x.id === before.id ? before : x))
+          store.companies = store.companies.map((x: any) =>
+            x.id !== co.id ? x : { ...x, [kind]: target ? (x[kind] || []).map((d: any) => (d.id === row.id ? { ...d, files: (d.files || []).filter((f: string) => !added.includes(f)) } : d)) : (x[kind] || []).filter((d: any) => d.id !== row.id) }
+          )
           store.save('companies')
         })
-        return { docId: row.id, name: row.name, files: stored }
+        return { docId: row.id, name: row.name, files: now.files || stored }
       }
     },
     {
@@ -357,17 +362,24 @@ export default function companiesTools(store: Store, c: Ctx): Tool[] {
         const list: any[] = (co as any)[kind] || []
         const target = list.find((d) => d.id === a.docId)
         if (!target) throw new Error('这家单位下找不到这条资料：' + a.docId)
-        const before = structuredClone(co)
+        const prev = structuredClone(target)
         const row = { ...target }
         for (const k of ['type', 'name', 'verify', 'certNo', 'issuer', 'issueDate', 'expireDate', 'scope', 'note']) if (a[k] !== undefined && a[k] !== '') row[k] = String(a[k])
         store.companies[i] = { ...co, [kind]: list.map((d) => (d.id === target.id ? row : d)) }
         store.save('companies')
+        // 类型变了，文件跟着挪到「入库资料 / 其他资料」
+        if (kind === 'docs') organizeCompanyDocFiles(store, [co.id])
         const what = row.type !== target.type ? `类型「${target.type}」→「${row.type}」` : '信息'
+        // 撤销：字段改回去，文件用现在的路径，再按原类型挪回去
         record(store, 'update_company_doc', `修改单位「${co.name}」的资料「${row.name}」${what}`, () => {
-          store.companies = store.companies.map((x) => (x.id === before.id ? before : x))
+          store.companies = store.companies.map((x: any) =>
+            x.id !== co.id ? x : { ...x, [kind]: (x[kind] || []).map((d: any) => (d.id === prev.id ? { ...prev, files: d.files } : d)) }
+          )
           store.save('companies')
+          if (kind === 'docs') organizeCompanyDocFiles(store, [co.id])
         })
-        return { docId: row.id, name: row.name, type: row.type, verify: row.verify }
+        const now = (((store.companies.find((x) => x.id === co.id) as any)?.[kind] || []) as any[]).find((d) => d.id === row.id) || row
+        return { docId: row.id, name: row.name, type: row.type, verify: row.verify, files: now.files }
       }
     },
     {

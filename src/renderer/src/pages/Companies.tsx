@@ -252,11 +252,11 @@ function CompanyPanel({ c, onClose, initTab, initDoc }: { c: any; onClose: () =>
       )}
     </div>
   )
-  // 附件复制到「供应商与联系人/<单位名>/入库资料|项目经验」统一存放
+  // 附件复制到「供应商与联系人/<单位名>/入库资料|其他资料|项目经验」统一存放（资料按类型分）
   const addFiles = async (key: 'docs' | 'experience', row: any, paths: string[]) => {
     if (!paths.length) return
     try {
-      const fs: string[] = await api.call('company:storeFiles', c.name, key, paths)
+      const fs: string[] = await api.call('company:storeFiles', c.name, key, paths, row.type)
       if (fs.length) setSub(key, sub(key).map((x: any) => (x.id === row.id ? { ...x, files: [...new Set([...(x.files || []), ...fs])] } : x)))
     } catch (e) {
       toast(errMsg(e))
