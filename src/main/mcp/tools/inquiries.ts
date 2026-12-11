@@ -4,7 +4,7 @@ import { METHODS, problemCount, purposeOf, PURPOSES, SUPPLY_TYPES } from '../../
 import { afterQuote, INQ_STATUS, latestQuotes, normName, SEND_STATUS, storeInquiryFiles, toUsd } from '../../procure'
 import { record, type Tool } from '../core'
 import type { Ctx } from '../ctx'
-import { newId } from '../../../shared/util'
+import { newId, ymd } from '../../../shared/util'
 
 // 采购询价：询价、版次、发包、往来、回价
 export default function inquiriesTools(store: Store, c: Ctx): Tool[] {
@@ -62,7 +62,7 @@ export default function inquiriesTools(store: Store, c: Ctx): Tool[] {
             vsBudget: x.budget ? `${(((Number(r.amount) - x.budget) / x.budget) * 100).toFixed(1)}%` : null,
             leadDays: r.leadDays,
             validTo: r.validTo,
-            expired: r.validTo ? r.validTo < new Date().toISOString().slice(0, 10) : false,
+            expired: r.validTo ? r.validTo < ymd() : false,
             verify: r.verify || '',
             issues: r.issues || ''
           })),
@@ -110,7 +110,7 @@ export default function inquiriesTools(store: Store, c: Ctx): Tool[] {
           projectId: a.projectId || null,
           discipline: a.discipline || '',
           currency: a.currency || 'USD',
-          startDate: a.startDate || new Date().toISOString().slice(0, 10),
+          startDate: a.startDate || ymd(),
           deadline: a.deadline || '',
           buyer: a.buyer || '',
           location: a.location || '',
@@ -185,7 +185,7 @@ export default function inquiriesTools(store: Store, c: Ctx): Tool[] {
       run: (a) => mutateInquiry(a.inquiryId, 'add_inquiry_version', (x) => {
         const v = (x.versions || []).reduce((m: number, y: any) => Math.max(m, Number(y.version) || 0), 0) + 1
         const files = storeInquiryFiles(store, x, 'version', 'V' + v, a.files || [])
-        x.versions = [{ id: newId(), version: v, date: a.date || new Date().toISOString().slice(0, 10), author: a.author || '', summary: a.summary || '', files, status: '当前版本' }, ...(x.versions || []).map((y: any) => ({ ...y, status: '已作废' }))]
+        x.versions = [{ id: newId(), version: v, date: a.date || ymd(), author: a.author || '', summary: a.summary || '', files, status: '当前版本' }, ...(x.versions || []).map((y: any) => ({ ...y, status: '已作废' }))]
         return `给「${x.name}」新增询价文件第 ${v} 版（${files.length} 个文件）`
       })
     },
@@ -212,7 +212,7 @@ export default function inquiriesTools(store: Store, c: Ctx): Tool[] {
         const s = x.sends.find((y: any) => y.companyId === a.companyId)
         const patch = Object.fromEntries(['date', 'channel', 'deadline', 'status', 'note'].filter((k) => a[k] !== undefined).map((k) => [k, a[k]]))
         if (s) Object.assign(s, patch)
-        else x.sends.push({ id: newId(), companyId: a.companyId, date: new Date().toISOString().slice(0, 10), channel: '', deadline: x.deadline || '', status: '已发送', ...patch })
+        else x.sends.push({ id: newId(), companyId: a.companyId, date: ymd(), channel: '', deadline: x.deadline || '', status: '已发送', ...patch })
         if (x.status === '编制中') x.status = '询价中'
         return `${s ? '更新' : '记录'}发包：「${x.name}」→ ${coName(a.companyId)}`
       })
@@ -260,7 +260,7 @@ export default function inquiriesTools(store: Store, c: Ctx): Tool[] {
             return `改往来：「${x.name}」${coName(a.companyId)}`  
           }
           if (!a.direction || !String(a.content || '').trim()) throw new Error('新记一条往来要有 direction 和 content')
-          s.log = [...(s.log || []), { id: newId(), date: new Date().toISOString().slice(0, 10), channel: '', ...patch }]
+          s.log = [...(s.log || []), { id: newId(), date: ymd(), channel: '', ...patch }]
           return `记往来：「${x.name}」${coName(a.companyId)}（${a.direction === '对方' ? '对方来信' : '我方回复'}）`
         })
     },
@@ -276,7 +276,7 @@ export default function inquiriesTools(store: Store, c: Ctx): Tool[] {
         if (!(Number(a.amount) > 0)) throw new Error('报价金额要大于 0')
         x.sends = x.sends || []
         x.quotes = x.quotes || []
-        const date = a.date || new Date().toISOString().slice(0, 10)
+        const date = a.date || ymd()
         const dup = x.quotes.find((r: any) => r.companyId === co.id && Number(r.amount) === Number(a.amount) && r.date === date && (r.quoteNo || '') === (a.quoteNo || ''))
         if (dup) throw new Error(`这条回价已经录过了（${co.name} ${date} ${Number(a.amount).toLocaleString()}，id=${dup.id}）。要改内容请用 update_quote`)
         if (!x.sends.some((s: any) => s.companyId === co.id)) x.sends.push({ id: newId(), companyId: co.id, date, channel: a.channel || '', deadline: x.deadline || '', status: '已发送', note: '录回价时自动补的发包记录' })

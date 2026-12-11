@@ -1,5 +1,6 @@
 import type { Store } from './store'
 import { buildXlsx, textWidth, type Cell, type Sheet, type Style } from './xlsxw'
+import { ymd } from '../shared/util'
 
 // 履约成本导出：一个项目的成本表 → Excel。
 // 「合同包对比」按当前显示币种和当前汇率方案换算，原币金额另列；「汇率」列出所有保存过的方案，标出本次用的那套。
@@ -61,7 +62,7 @@ export function buildCostBook(store: Store, costId: string) {
   const pkgs: any[] = rec.packages || []
   const co = (id?: string) => store.companies.find((c) => c.id === id)?.name || ''
   const inq = (id?: string) => store.inquiries.find((x) => x.id === id)?.name || ''
-  const today = new Date().toISOString().slice(0, 10)
+  const today = ymd()
   const hasIncome = pkgs.some((k) => has(k.income))
   const rateText = active ? Object.entries(active.rates || {}).map(([c, v]) => `1 USD = ${v} ${c}`).join('，') : ''
   const subLine = `导出日期 ${today} · 金额按 ${disp} 显示${perPkg ? ' · 各合同包按自己选的汇率方案换算（见「汇率方案」列和「汇率」表），未单独选的用默认方案：' + label(active) : active ? ` · 汇率方案：${label(active)}（${rateText || '仅美元'}）` : ' · 未设汇率'} · 节超 = 责任成本 − 签订价，正数节约、负数超支`
@@ -273,7 +274,7 @@ export function buildLedgerBook(store: Store, req: { country?: string; signedOnl
     .filter((x) => !req.country || x.c === req.country)
     .filter((x) => !s || [x.k.bidNo, x.k.name, x.k.contractNo, co(x.k.companyId), x.p.name].some((v) => String(v || '').toLowerCase().includes(s)))
   if (!rowsAll.length) throw new Error('没有符合条件的合同')
-  const today = new Date().toISOString().slice(0, 10)
+  const today = ymd()
   const cols = ['序号', '国别', '招标编号', '合同包（工程名称）', '项目', '签约对象', '单位性质', '品类', '招标方式', '合同额', '币种', '签订日期', '合同编号', '状态', '经办人']
   const n = cols.length
   const title = `合同台账${req.country ? ' · ' + req.country : ''}`

@@ -7,7 +7,7 @@ import { assertUnlocked, projectRoot } from '../shared'
 import { checkInquiry, METHODS, PURPOSES, SUPPLY_TYPES } from '../../shared/compliance'
 import { organizeQuoteFiles, QUOTE_FIELDS, TAX, validToFrom } from '../procure'
 import { record } from './core'
-import { newId } from '../../shared/util'
+import { newId, ymd } from '../../shared/util'
 
 /** 各组工具共用的小工具：项目路径、参数 schema、询价校验、带撤销的写入 */
 export function makeCtx(store: Store) {
@@ -35,7 +35,7 @@ export function makeCtx(store: Store) {
   const relOf = (projectId: string, a: string) => path.relative(projectRoot(store, projectId), a).split(path.sep).join('/')
   const str = { type: 'string' }
   // 询价合规：履约采购才检查（见 src/shared/compliance.ts）
-  const inqCheck = (x: any) => checkInquiry(x, { project: store.projects.find((p) => p.id === x.projectId), settings: store.settings, companies: store.companies, today: new Date().toISOString().slice(0, 10) })
+  const inqCheck = (x: any) => checkInquiry(x, { project: store.projects.find((p) => p.id === x.projectId), settings: store.settings, companies: store.companies, today: ymd() })
   const checkProcFields = (a: any) => {
     if (a.purpose && !(PURPOSES as readonly string[]).includes(a.purpose)) throw new Error('询价用途只能是：' + PURPOSES.join('、'))
     if (a.method && !(METHODS as readonly string[]).includes(a.method)) throw new Error('采购方式只能是：' + METHODS.join('、'))

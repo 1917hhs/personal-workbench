@@ -1,6 +1,7 @@
 import type { Store } from './store'
 import { buildXlsx, textWidth, type Cell, type Sheet, type Style } from './xlsxw'
 import { toUsd } from './procure'
+import { ymd } from '../shared/util'
 
 // 询价导出：一条询价的比价表，或同一项目（任选几条）询价的汇总表，共用一套逻辑。
 // 工作表和回价字段都可选，界面通过 inquiry:exportOptions 拿到下面的清单。
@@ -119,7 +120,7 @@ export function buildInquiryBook(store: Store, req: ExportReq) {
   if (!list.length) throw new Error('没有选中要导出的询价')
   const want = new Set<SheetKey>(((req.sheets?.length ? req.sheets : SHEETS.filter((s) => s.def).map((s) => s.key)) as SheetKey[]))
   const fields = req.fields?.length ? QUOTE_FIELDS.filter((f) => req.fields!.includes(f.key)) : QUOTE_FIELDS.filter((f) => f.def)
-  const today = new Date().toISOString().slice(0, 10)
+  const today = ymd()
   const ctx: Ctx = { co: (id) => store.companies.find((c) => c.id === id)?.name || '（单位已删除）', today }
   const projName = (x: X) => store.projects.find((p) => p.id === x.projectId)?.name || '未关联项目'
   const projects = [...new Set(list.map(projName))]

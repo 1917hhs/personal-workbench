@@ -4,7 +4,7 @@ import type { Store } from './store'
 import { purposeOf } from '../shared/compliance'
 import { uniqueTarget } from './files'
 import { assertUnlocked, retargetAbs } from './shared'
-import { toUsd } from '../shared/util'
+import { toUsd, ymd } from '../shared/util'
 import { isOnboardType } from '../shared/onboarding'
 
 // 采购（单位 / 供应商、询价、发包、回价）在主进程里的公共逻辑：界面（ipc）和 AI 助手（mcp）共用。
@@ -428,7 +428,7 @@ export function companyStats(store: Store, id: string) {
 
 /** 报价有效期：从报价日期起 n 天；工作日跳过周六、周日 */
 export function validToFrom(date: string, days: number, type: '工作日' | '日历日' = '日历日') {
-  const d = new Date((date || new Date().toISOString().slice(0, 10)) + 'T00:00:00Z')
+  const d = new Date((date || ymd()) + 'T00:00:00Z')
   if (type === '工作日') {
     let left = days
     while (left > 0) {

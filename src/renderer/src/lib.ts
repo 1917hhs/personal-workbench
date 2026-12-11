@@ -17,7 +17,10 @@ declare global {
 
 export const api = window.api
 
+import { ymd } from '../../shared/util'
 export { newId as uid } from '../../shared/util'
+/** 本地日期 YYYY-MM-DD（主进程和界面共用一份） */
+export { ymd }
 
 /**
  * 解析经纬度（WGS-84），支持：
@@ -99,10 +102,6 @@ export function fmtLatLng(lat: number, lng: number) {
 
 const p2 = (n: number) => String(n).padStart(2, '0')
 
-/** 本地日期 YYYY-MM-DD */
-export function ymd(d: Date = new Date()) {
-  return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`
-}
 
 export function addDays(s: string, n: number) {
   const d = new Date(s + 'T00:00:00')
