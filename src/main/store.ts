@@ -360,11 +360,31 @@ export class Store {
   /** 已经另存过的损坏导图文件（路径 + 修改时间），同一个坏文件只另存一次 */
   private badMeta = new Set<string>()
 
-  /** nodes：节点备注/颜色/折叠/隐藏/标签；refs：引用（一个文件挂在多个位置） */
+  /** 读过的导图文件：按修改时间和大小校验，文件没变就不再读盘解析（搜索、星标列表每次都要读全部项目） */
+  private metaCache = new Map<string, { mtime: number; size: number; value: any }>()
+
+  /** nodes：节点备注/颜色/折叠/隐藏/标签；refs：引用（一个文件挂在多个位置）。返回的是副本，可以改了再 saveMeta */
   meta(projectId: string): { nodes: Record<string, any>; refs: any[]; lockReadonly?: string[] } {
-    const m = this.readMetaFile(this.file(`meta/${projectId}.json`))
+    const m = structuredClone(this.metaView(projectId))
     // lockReadonly：项目锁定时设成只读的文件（解锁时恢复），其他地方读写 meta 时要一起带着
     return { nodes: m.nodes || {}, refs: m.refs || [], ...(m.lockReadonly ? { lockReadonly: m.lockReadonly } : {}) }
+  }
+
+  /** 只读用（搜索、星标列表）：直接给缓存里的对象，不复制。不要改它 */
+  metaView(projectId: string): { nodes?: Record<string, any>; refs?: any[]; lockReadonly?: string[] } {
+    const file = this.file(`meta/${projectId}.json`)
+    let st: fs.Stats
+    try {
+      st = fs.statSync(file)
+    } catch {
+      this.metaCache.delete(file)
+      return {}
+    }
+    const c = this.metaCache.get(file)
+    if (c && c.mtime === st.mtimeMs && c.size === st.size) return c.value
+    const value = this.readMetaFile(file)
+    this.metaCache.set(file, { mtime: st.mtimeMs, size: st.size, value })
+    return value
   }
 
   /**
@@ -379,7 +399,8 @@ export class Store {
       return {}
     }
     try {
-      return JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text)
+      const v = JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text)
+      return v && typeof v === 'object' && !Array.isArray(v) ? v : {}
     } catch {
       if (!text.trim()) return {}
       let key = file
@@ -397,7 +418,9 @@ export class Store {
   }
 
   saveMeta(projectId: string, meta: any) {
-    writeJsonAtomic(this.file(`meta/${projectId}.json`), meta)
+    const file = this.file(`meta/${projectId}.json`)
+    this.metaCache.delete(file)
+    writeJsonAtomic(file, meta)
   }
 
   /** 通讯录里只写了单位名称、还没绑定单位的人：按名称找到或建好单位，再绑定 */

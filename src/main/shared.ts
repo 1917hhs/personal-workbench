@@ -50,8 +50,8 @@ export function refStatus(refs: any[], isHidden: (name: string, isDir: boolean) 
 export function listStars(store: Store) {
   const out: { projectId: string; projectName: string; rel: string; name: string; dir: boolean; exists: boolean }[] = []
   for (const p of store.projects) {
-    const m = store.meta(p.id)
-    for (const [rel, n] of Object.entries<any>(m.nodes)) {
+    const m = store.metaView(p.id)
+    for (const [rel, n] of Object.entries<any>(m.nodes || {})) {
       if (!n?.starred || !rel) continue
       let dir = false
       let exists = false
@@ -300,8 +300,8 @@ export function searchAll(store: Store, query: string) {
       if (files.length >= 40) break
       if (has(f.name)) files.push({ projectId: p.id, projectName: p.name, ...f })
     }
-    const meta = store.meta(p.id)
-    for (const [rel, m] of Object.entries<any>(meta.nodes)) {
+    const meta = store.metaView(p.id)
+    for (const [rel, m] of Object.entries<any>(meta.nodes || {})) {
       if (m.note && has(m.note)) notes.push({ projectId: p.id, projectName: p.name, rel, note: m.note })
     }
   }

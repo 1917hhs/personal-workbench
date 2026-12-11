@@ -14,13 +14,39 @@ const TRASH_DAYS = 30
 const pagesDir = (s: Store) => path.join(s.dataDir, 'kb', 'pages')
 const histDir = (s: Store, id: string) => path.join(s.dataDir, 'kb', 'history', id)
 
+/** 读过的页面文件：按修改时间和大小校验，没变就不再读盘解析（全局搜索每次按键都要列全部页面） */
+const pageCache = new Map<string, { mtime: number; size: number; page: any }>()
+
+/** 读一个页面文件（带缓存）。返回的对象是缓存里的，只读，不要改 */
+function readPageCached(file: string) {
+  let st: fs.Stats
+  try {
+    st = fs.statSync(file)
+  } catch {
+    pageCache.delete(file)
+    return null
+  }
+  const c = pageCache.get(file)
+  if (c && c.mtime === st.mtimeMs && c.size === st.size) return c.page
+  const page = readJson<any>(file, null)
+  if (page) pageCache.set(file, { mtime: st.mtimeMs, size: st.size, page })
+  else pageCache.delete(file)
+  return page
+}
+
+/** 按 id 读一个页面（只读） */
+export function getPage(store: Store, id: string) {
+  return readPageCached(path.join(pagesDir(store), path.basename(String(id || '')) + '.json'))
+}
+
+/** 全部页面。返回的对象只读，不要改（改用 savePage） */
 export function listPages(store: Store) {
   const dir = pagesDir(store)
   if (!fs.existsSync(dir)) seedGuide(store)
   const pages: any[] = []
   for (const f of fs.readdirSync(dir)) {
     if (!f.endsWith('.json')) continue
-    const p = readJson<any>(path.join(dir, f), null)
+    const p = readPageCached(path.join(dir, f))
     if (p) pages.push(p)
   }
   // 回收站里超过 30 天的页面彻底删除
@@ -34,6 +60,7 @@ export function savePage(store: Store, page: any, versionName?: string) {
   const old = readJson<any>(file, null)
   const now = new Date().toISOString()
   const next = { createdAt: now, ...old, ...page, updatedAt: now }
+  pageCache.delete(file)
   writeJsonAtomic(file, next)
   // 正文有变化时，按时间间隔自动存历史版本；手动命名的版本随时存
   const changed = !old || old.html !== next.html || old.title !== next.title
@@ -74,7 +101,9 @@ export function readVersion(store: Store, id: string, file: string) {
 }
 
 export function purgePage(store: Store, id: string) {
-  fs.rmSync(path.join(pagesDir(store), id + '.json'), { force: true })
+  const file = path.join(pagesDir(store), id + '.json')
+  pageCache.delete(file)
+  fs.rmSync(file, { force: true })
   fs.rmSync(histDir(store, id), { recursive: true, force: true })
 }
 
