@@ -34,9 +34,13 @@ function readPageCached(file: string) {
   return page
 }
 
-/** 按 id 读一个页面（只读） */
+/** 回收站里放了超过 30 天的页面（listPages 会把它彻底删掉） */
+const expired = (p: any) => !!p.deletedAt && new Date(p.deletedAt).getTime() < Date.now() - TRASH_DAYS * 86400000
+
+/** 按 id 读一个页面（只读），不用把全部页面读一遍。找不到或已过期返回 null */
 export function getPage(store: Store, id: string) {
-  return readPageCached(path.join(pagesDir(store), path.basename(String(id || '')) + '.json'))
+  const p = readPageCached(path.join(pagesDir(store), path.basename(String(id || '')) + '.json'))
+  return p && p.id === id && !expired(p) ? p : null
 }
 
 /** 全部页面。返回的对象只读，不要改（改用 savePage） */
@@ -50,9 +54,8 @@ export function listPages(store: Store) {
     if (p) pages.push(p)
   }
   // 回收站里超过 30 天的页面彻底删除
-  const limit = Date.now() - TRASH_DAYS * 86400000
-  for (const p of pages.filter((x) => x.deletedAt && new Date(x.deletedAt).getTime() < limit)) purgePage(store, p.id)
-  return pages.filter((x) => !(x.deletedAt && new Date(x.deletedAt).getTime() < limit))
+  for (const p of pages.filter(expired)) purgePage(store, p.id)
+  return pages.filter((x) => !expired(x))
 }
 
 export function savePage(store: Store, page: any, versionName?: string) {

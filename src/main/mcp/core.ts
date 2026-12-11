@@ -73,7 +73,8 @@ export function checkArgs(schema: any, args: any): string | null {
 export function record(store: Store, tool: string, summary: string, undo?: () => Promise<void> | void) {
   const a: Action = { id: newId(), time: new Date().toISOString(), tool, summary, canUndo: !!undo }
   actions.push(a)
-  if (actions.length > 200) actions.shift()
+  // 只留最近 200 条；挤出去的那条的撤销方法一起丢掉（否则一直占着内存，界面上也已经撤销不了）
+  if (actions.length > 200) undoers.delete(actions.shift()!.id)
   if (undo) undoers.set(a.id, undo)
   const log = readJson<any[]>(logPath(store), [])
   log.push({ time: a.time, tool, summary })

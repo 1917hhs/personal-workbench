@@ -30,9 +30,16 @@ export function aiStatus() {
   return status
 }
 
+/** 工具列表只建一次：工具里用到的数据、设置都是调用时现读 store，不会过时 */
+const toolCache = new WeakMap<Store, Tool[]>()
 function tools(store: Store): Tool[] {
-  const c = makeCtx(store)
-  return [...profileTools(store, c), ...projectsTools(store, c), ...peopleTools(store, c), ...libraryTools(store, c), ...kbTools(store, c), ...companiesTools(store, c), ...flowsTools(store, c), ...inquiriesTools(store, c)]
+  let list = toolCache.get(store)
+  if (!list) {
+    const c = makeCtx(store)
+    list = [...profileTools(store, c), ...projectsTools(store, c), ...peopleTools(store, c), ...libraryTools(store, c), ...kbTools(store, c), ...companiesTools(store, c), ...flowsTools(store, c), ...inquiriesTools(store, c)]
+    toolCache.set(store, list)
+  }
+  return list
 }
 
 // ---------- HTTP / JSON-RPC ----------

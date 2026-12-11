@@ -1,5 +1,5 @@
 import type { Store } from '../../store'
-import { listPages, purgePage, savePage } from '../../kb'
+import { getPage, listPages, purgePage, savePage } from '../../kb'
 import { record, type Tool } from '../core'
 import { htmlToText, markdownToHtml } from '../text'
 import type { Ctx } from '../ctx'
@@ -20,7 +20,7 @@ export default function kbTools(store: Store, c: Ctx): Tool[] {
       description: '读取一个知识库页面的正文（转成 Markdown 风格的文本）。',
       inputSchema: obj({ id: str }, ['id']),
       run: ({ id }) => {
-        const p = listPages(store).find((x) => x.id === id)
+        const p = getPage(store, id)
         if (!p) throw new Error('找不到页面：' + id)
         return `# ${p.title || '无标题'}\n\n${htmlToText(p.html)}`
       }
