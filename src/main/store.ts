@@ -2,6 +2,7 @@ import { app } from 'electron'
 import fs from 'fs'
 import path from 'path'
 import { newId } from '../shared/util'
+import { logError } from './errlog'
 import type { Company, Contact, Cost, Flow, FocusSession, Inquiry, LibraryItem, Project, Sticky, Todo } from '../shared/types'
 
 // 所有数据都存成 JSON 文件，方便手动同步到网盘和人工查看。
@@ -356,11 +357,43 @@ export class Store {
     writeJsonAtomic(this.file(kind + '.json'), this[kind])
   }
 
+  /** 已经另存过的损坏导图文件（路径 + 修改时间），同一个坏文件只另存一次 */
+  private badMeta = new Set<string>()
+
   /** nodes：节点备注/颜色/折叠/隐藏/标签；refs：引用（一个文件挂在多个位置） */
   meta(projectId: string): { nodes: Record<string, any>; refs: any[]; lockReadonly?: string[] } {
-    const m = readJson<any>(this.file(`meta/${projectId}.json`), {})
+    const m = this.readMetaFile(this.file(`meta/${projectId}.json`))
     // lockReadonly：项目锁定时设成只读的文件（解锁时恢复），其他地方读写 meta 时要一起带着
     return { nodes: m.nodes || {}, refs: m.refs || [], ...(m.lockReadonly ? { lockReadonly: m.lockReadonly } : {}) }
+  }
+
+  /**
+   * 读项目导图文件。内容坏了（同步冲突、写一半断电）时先另存一份「.损坏-时间.json」再当空的用，
+   * 免得下次保存备注、颜色、引用、星标时把它直接覆盖掉
+   */
+  private readMetaFile(file: string): any {
+    let text: string
+    try {
+      text = fs.readFileSync(file, 'utf8')
+    } catch {
+      return {}
+    }
+    try {
+      return JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text)
+    } catch {
+      if (!text.trim()) return {}
+      let key = file
+      try {
+        key += '|' + fs.statSync(file).mtimeMs
+      } catch {}
+      if (!this.badMeta.has(key)) {
+        this.badMeta.add(key)
+        const problems: string[] = []
+        readDataFile(file, {}, problems) // 另存坏文件
+        logError('项目导图数据损坏', problems.join('\n') || file)
+      }
+      return {}
+    }
   }
 
   saveMeta(projectId: string, meta: any) {
