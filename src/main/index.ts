@@ -141,30 +141,21 @@ app.whenReady().then(() => {
     app.quit()
     return
   }
-  try {
-    repairInquiryPaths(store)
-  } catch (e) {
-    console.error(e)
-  }
-  try {
-    organizeQuoteFiles(store) // 回价文件按轮次分文件夹（旧数据整理一次，之后幂等）
-  } catch (e) {
-    console.error(e)
-  }
-  try {
-    migrateCompanyFiles(store)
-  } catch (e) {
-    console.error('迁移供应商附件失败', e)
-  }
-  try {
-    organizeCompanyDocFiles(store) // 单位资料按类型分「入库资料 / 其他资料」（旧数据整理一次，之后幂等）
-  } catch (e) {
-    console.error('整理单位资料文件夹失败', e)
-  }
-  try {
-    ensureInquiryPurpose(store)
-  } catch (e) {
-    logError('补询价用途', e)
+  // 启动时整理旧数据：按顺序各跑一次，之后幂等。一步出错不影响后面的步骤，错误记进错误日志
+  const startupSteps: [string, (s: Store) => unknown][] = [
+    ['修复询价文件路径', repairInquiryPaths],
+    ['回价文件按轮次分文件夹', (s) => organizeQuoteFiles(s)],
+    ['迁移供应商附件', migrateCompanyFiles],
+    ['单位资料分「入库资料 / 其他资料」', (s) => organizeCompanyDocFiles(s)],
+    ['补询价用途', ensureInquiryPurpose]
+  ]
+  for (const [name, run] of startupSteps) {
+    try {
+      run(store)
+    } catch (e) {
+      console.error(name + '失败', e)
+      logError('启动整理：' + name, e)
+    }
   }
   registerIpc(store, () => win)
   createWindow()
