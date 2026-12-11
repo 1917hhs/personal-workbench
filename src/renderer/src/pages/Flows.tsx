@@ -116,7 +116,11 @@ function orderSteps(f: Flow) {
 }
 
 /** 连线走法：横向或竖向的折线，返回路径和标签位置 */
-function route(a: FNode, b: FNode) {
+/** 步骤下方是否挂着审批人 / 附件 / 时限的小条（连线文字要避开它） */
+const hasBadges = (n: FNode) => n.type === 'step' && !!(n.approvers?.length || n.attachments?.length || n.duration)
+
+/** 连线路径和文字位置。side = 文字放在竖线右侧（不压线） */
+function route(a: FNode, b: FNode): { d: string; lx: number; ly: number; side?: boolean } {
   const ac = { x: a.x + a.w / 2, y: a.y + a.h / 2 }
   const bc = { x: b.x + b.w / 2, y: b.y + b.h / 2 }
   const vOver = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y)
@@ -136,8 +140,11 @@ function route(a: FNode, b: FNode) {
   const x2 = hOver > 10 ? x1 : bc.x
   const y1 = down ? a.y + a.h : a.y
   const y2 = down ? b.y : b.y + b.h
-  const my = (y1 + y2) / 2
-  return { d: `M${x1},${y1} V${my} H${x2} V${y2}`, lx: x1 === x2 ? x1 + 4 : (x1 + x2) / 2, ly: my }
+  // 往下走时跳过起点步骤下方的小条，拐弯和文字都放在小条以下
+  const s = down && hasBadges(a) && y2 - y1 > 40 ? y1 + 24 : y1
+  const my = (s + y2) / 2
+  if (x1 === x2) return { d: `M${x1},${y1} V${y2}`, lx: x1, ly: my, side: true }
+  return { d: `M${x1},${y1} V${my} H${x2} V${y2}`, lx: (x1 + x2) / 2, ly: my }
 }
 
 /** 列表里按分类分组时，名称开头重复的分类（如「中建沙特 · 」）省掉，免得每条都一样 */
@@ -605,7 +612,7 @@ function Canvas({ f, sel, setSel, update, snapshot, undo, removeSel }: any) {
           if (!e.label && !extra) return null
           const r = route(a, b)
           return (
-            <div key={e.id} className={'fedge-label' + (sel?.id === e.id ? ' on' : '')} style={{ left: r.lx, top: r.ly }} onPointerDown={(ev) => (ev.stopPropagation(), setSel({ kind: 'edge', id: e.id }))}>
+            <div key={e.id} className={'fedge-label' + (r.side ? ' side' : '') + (sel?.id === e.id ? ' on' : '')} style={{ left: r.lx, top: r.ly }} onPointerDown={(ev) => (ev.stopPropagation(), setSel({ kind: 'edge', id: e.id }))}>
               {e.label}
               {e.approvers?.length ? <span className="fb">👤{e.approvers.length}</span> : null}
               {e.attachments?.length ? <span className="fb">📎{e.attachments.length}</span> : null}
@@ -646,7 +653,13 @@ function NodeBox({ n, sel, onDown, onResize, onLink }: { n: FNode; sel: boolean;
       onPointerDown={(e) => onDown(e, n)}
       title={n.type === 'step' ? [n.label, people.length ? '审批：' + people.join('、') : '', atts.length ? '附件：' + atts.map((a) => a.name + (a.required ? '（必交）' : '')).join('、') : '', n.duration ? '时限：' + n.duration : '', n.note].filter(Boolean).join('\n') : n.label}
     >
-      {n.type === 'group' ? <span className="fnode-glabel">{n.label}</span> : <span className="fnode-label">{n.label || (n.type === 'step' ? '（未命名）' : '')}</span>}
+      {n.type === 'group' ? (
+        // 分组框只能按住组名这一条拖动，框里其它地方点下去等于点画布，免得一拖就把整组搬乱
+        <span className="fnode-glabel" title="按住这里拖动分组框（框里的步骤一起移动）">
+          <span className="fnode-grip">⠿</span>
+          {n.label}
+        </span>
+      ) : <span className="fnode-label">{n.label || (n.type === 'step' ? '（未命名）' : '')}</span>}
       {badges ? (
         // 宽度不超过步骤框太多，免得长名单、长时限压到旁边的步骤上（完整内容点开步骤在右边看）
         <div className="fnode-badges" style={{ maxWidth: n.w + 40 }}>

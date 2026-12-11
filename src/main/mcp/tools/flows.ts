@@ -53,7 +53,7 @@ export default function flowsTools(store: Store, c: Ctx): Tool[] {
       write: true,
       description:
         '新建或整体替换一个工作流程图（传 flowId 就替换该流程的全部节点和连线，不传就新建）。只改某一步的审批人、附件、时限、说明，用 update_flow_step，不要整张重画。\n' +
-        '【推荐：按行列摆】节点给 col（列，0 起）和 row（行，0 起，全图统一编号），不用算坐标：每列宽 240、步骤默认 200×50；' +
+        '【推荐：按行列摆】节点给 col（列，0 起）和 row（行，0 起，全图统一编号），不用算坐标：每列宽 320、步骤默认 200×50；' +
         'title 参数会在最上方画深色标题栏；sections 按行号范围自动画带名字的分组框（如 [{title:"编制", fromRow:0, toRow:3}]），分组之间自动留出间距。' +
         '也可以直接给 x、y（像素，x 向右、y 向下）。\n' +
         '节点 type：step = 步骤（算进步骤清单，默认），group = 分组框，title = 标题栏（深色 teal / 浅色 light）。step 的 color：空 = 白，blue 重点，green，amber 注意，red 风险，purple。\n' +
@@ -105,7 +105,8 @@ export default function flowsTools(store: Store, c: Ctx): Tool[] {
         const sections = (Array.isArray(a.sections) ? a.sections : []).map((s: any) => ({ title: String(s.title || ''), from: num(s.fromRow, 0), to: num(s.toRow, 0) }))
 
         // 行列 → 坐标：逐行往下排，分组开头留出组名的位置，分组结尾留出徽标和间距
-        const COLW = 240, NW = 200, NH = 50, ROWH = 100, PADX = 20
+        // 列间留 120 宽，分支连线上的条件文字放得下，不压到步骤框
+        const COLW = 320, NW = 200, NH = 50, ROWH = 100, PADX = 20
         const gridded = list.filter((n: any) => n.col !== undefined || n.row !== undefined)
         const maxRow = Math.max(-1, ...gridded.map((n: any) => num(n.row, 0)), ...sections.map((s) => s.to))
         const maxCol = Math.max(0, ...gridded.map((n: any) => num(n.col, 0) + Math.max(1, num(n.span, 1)) - 1))
