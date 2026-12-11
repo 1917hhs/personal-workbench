@@ -1,12 +1,12 @@
 import { app, dialog, net, shell } from 'electron'
 import path from 'path'
-import * as XLSX from 'xlsx'
 import { ASR_MODELS, asrStatus, cancelDownload, defaultAsrRoot, downloadModel, isInstalled, moveAsrRoot, removeModel, setAsrRoot, transcribe } from '../asr'
 import { listHistory, listPages, purgePage, readVersion, savePage } from '../kb'
 import { exportPack, importPack, packInfo } from '../pack'
 import { fileIndex, searchAll } from '../shared'
 import { purgeMedia } from '../memo'
 import type { IpcCtx } from './ctx'
+import { xlsx } from '../lazyLibs'
 
 // 台账导出、选文件对话框、知识库、语音识别、数据包、搜索、地名、工作区搬家
 export function registerSystem({ store, getWin, h, all }: IpcCtx) {
@@ -36,12 +36,12 @@ export function registerSystem({ store, getWin, h, all }: IpcCtx) {
       项目文件夹: p.rootPath || '',
       备注: p.description || ''
     }))
-    const ws = XLSX.utils.json_to_sheet(rows)
+    const ws = xlsx().utils.json_to_sheet(rows)
     ws['!cols'] = [6, 14, 34, 24, 10, 8, 30, 18, 22, 16, 12, 12, 10, 8, 50, 30].map((w) => ({ wch: w }))
-    const wb = XLSX.utils.book_new()
-    XLSX.utils.book_append_sheet(wb, ws, '项目台账')
+    const wb = xlsx().utils.book_new()
+    xlsx().utils.book_append_sheet(wb, ws, '项目台账')
     try {
-      XLSX.writeFile(wb, r.filePath)
+      xlsx().writeFile(wb, r.filePath)
     } catch (e: any) {
       throw new Error(e.code === 'EBUSY' ? '这个文件正被 Excel 打开着，请先关掉再导出' : '导出失败：' + e.message)
     }

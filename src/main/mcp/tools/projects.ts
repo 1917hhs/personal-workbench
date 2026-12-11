@@ -1,7 +1,6 @@
 import fs from 'fs'
 import path from 'path'
 import { shell } from 'electron'
-import * as XLSX from 'xlsx'
 import type { Store } from '../../store'
 import { compileHide, extOf, scanTree, uniqueTarget } from '../../files'
 import { afterProjectRename, assertNotRoot, hidePatterns, norm, searchAll } from '../../shared'
@@ -12,6 +11,7 @@ import { record, type Tool } from '../core'
 import { esc, extractText, markdownToHtml } from '../text'
 import type { Ctx } from '../ctx'
 import { newId } from '../../../shared/util'
+import { xlsx } from '../../lazyLibs'
 
 // 项目与项目文件：查看、新建、移动、写文件、备注
 export default function projectsTools(store: Store, c: Ctx): Tool[] {
@@ -277,9 +277,9 @@ export default function projectsTools(store: Store, c: Ctx): Tool[] {
         const target = wabs(projectId, rel)
         if (fs.existsSync(target) && !overwrite) throw new Error('文件已存在，如需覆盖请设置 overwrite=true')
         fs.mkdirSync(path.dirname(target), { recursive: true })
-        const wb = XLSX.utils.book_new()
-        ;(sheets || []).forEach((s: any, i: number) => XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(s.rows || []), String(s.name || `Sheet${i + 1}`).slice(0, 31)))
-        writeWithUndo(target, () => XLSX.writeFile(wb, target), 'create_excel', `生成 Excel「${rel}」`)
+        const wb = xlsx().utils.book_new()
+        ;(sheets || []).forEach((s: any, i: number) => xlsx().utils.book_append_sheet(wb, xlsx().utils.aoa_to_sheet(s.rows || []), String(s.name || `Sheet${i + 1}`).slice(0, 31)))
+        writeWithUndo(target, () => xlsx().writeFile(wb, target), 'create_excel', `生成 Excel「${rel}」`)
         return '已生成：' + rel
       }
     },

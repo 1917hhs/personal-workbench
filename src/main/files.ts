@@ -1,7 +1,6 @@
 import fs from 'fs'
 import path from 'path'
-import mammoth from 'mammoth'
-import * as XLSX from 'xlsx'
+import { xlsx, mammoth } from './lazyLibs'
 
 export const CATEGORIES: Record<string, string[]> = {
   doc: ['doc', 'docx', 'wps', 'txt', 'md', 'rtf', 'odt'],
@@ -188,13 +187,13 @@ export async function previewData(abs: string) {
   if (['mp4', 'webm', 'mov', 'm4v'].includes(e)) return { kind: 'video', url: fileUrl(abs) }
   if (['mp3', 'wav', 'm4a', 'ogg'].includes(e)) return { kind: 'audio', url: fileUrl(abs) }
   if (e === 'docx') {
-    const r = await mammoth.convertToHtml({ path: abs })
+    const r = await mammoth().convertToHtml({ path: abs })
     return { kind: 'html', html: r.value }
   }
   if (['xlsx', 'xls', 'xlsm', 'ods', 'et'].includes(e)) {
-    const wb = XLSX.readFile(abs, { sheetRows: 200 })
+    const wb = xlsx().readFile(abs, { sheetRows: 200 })
     const html = wb.SheetNames.slice(0, 5)
-      .map((n) => `<h4>${n.replace(/</g, '&lt;')}</h4>` + XLSX.utils.sheet_to_html(wb.Sheets[n], { header: '', footer: '' }))
+      .map((n) => `<h4>${n.replace(/</g, '&lt;')}</h4>` + xlsx().utils.sheet_to_html(wb.Sheets[n], { header: '', footer: '' }))
       .join('')
     return { kind: 'html', html, note: '每个工作表最多显示前 200 行' }
   }

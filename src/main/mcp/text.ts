@@ -1,10 +1,9 @@
 import fs from 'fs'
 import path from 'path'
-import mammoth from 'mammoth'
-import * as XLSX from 'xlsx'
 import { extOf } from '../files'
 import { stripHtml } from '../shared'
 import { ARCHIVE_EXT, archiveListing, extractEntry, listArchive } from '../archive'
+import { xlsx, mammoth } from '../lazyLibs'
 
 // ---------- 文本提取 ----------
 export async function extractText(abs: string, max: number, inner?: string): Promise<string> {
@@ -28,11 +27,11 @@ export async function extractText(abs: string, max: number, inner?: string): Pro
   } else if (['txt', 'md', 'csv', 'json', 'xml', 'log', 'ini', 'yaml', 'yml', 'geojson', 'html', 'htm'].includes(e)) {
     text = fs.readFileSync(abs, 'utf8').replace(/^﻿/, '')
   } else if (e === 'docx') {
-    text = (await mammoth.extractRawText({ path: abs })).value
+    text = (await mammoth().extractRawText({ path: abs })).value
   } else if (['xlsx', 'xls', 'xlsm', 'et', 'ods'].includes(e)) {
-    const wb = XLSX.readFile(abs, { sheetRows: 500 })
+    const wb = xlsx().readFile(abs, { sheetRows: 500 })
     text = wb.SheetNames.slice(0, 10)
-      .map((n) => `## 工作表：${n}\n` + XLSX.utils.sheet_to_csv(wb.Sheets[n]))
+      .map((n) => `## 工作表：${n}\n` + xlsx().utils.sheet_to_csv(wb.Sheets[n]))
       .join('\n\n')
   } else {
     const st = fs.statSync(abs)
