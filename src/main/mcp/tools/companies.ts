@@ -336,7 +336,8 @@ export default function companiesTools(store: Store, c: Ctx): Tool[] {
       write: true,
       description:
         '修改单位下一条资料的信息（不动附件）：资料类型、名称、核实状态、证书编号、发证机构、日期、范围、备注。只改传入的字段。' +
-        '常用于纠正资料类型，比如商会证明、公报、税务证明被误记成「营业执照」时改成「其他」/「税务登记」。',
+        '常用于纠正资料类型，比如商会证明、公报、税务证明被误记成「营业执照」时改成「其他」/「税务登记」。' +
+        'kind = experience 时改一条项目经验：projectName、owner、country、city、amount、currency、role、scope、start、end（拿到业绩证明后补金额、角色、日期）。',
       inputSchema: obj(
         {
           companyId: str,
@@ -350,7 +351,16 @@ export default function companiesTools(store: Store, c: Ctx): Tool[] {
           issueDate: { ...str, description: 'YYYY-MM-DD' },
           expireDate: { ...str, description: 'YYYY-MM-DD' },
           scope: str,
-          note: str
+          note: str,
+          projectName: { ...str, description: '项目经验：项目名称' },
+          owner: { ...str, description: '项目经验：业主 / 委托方' },
+          country: str,
+          city: str,
+          amount: { type: 'number', description: '项目经验：合同金额' },
+          currency: str,
+          role: { ...str, description: '项目经验：承担角色' },
+          start: { ...str, description: '项目经验：开始日期 YYYY-MM-DD' },
+          end: { ...str, description: '项目经验：结束日期 YYYY-MM-DD' }
         },
         ['companyId', 'docId']
       ),
@@ -364,14 +374,16 @@ export default function companiesTools(store: Store, c: Ctx): Tool[] {
         if (!target) throw new Error('这家单位下找不到这条资料：' + a.docId)
         const prev = structuredClone(target)
         const row = { ...target }
-        for (const k of ['type', 'name', 'verify', 'certNo', 'issuer', 'issueDate', 'expireDate', 'scope', 'note']) if (a[k] !== undefined && a[k] !== '') row[k] = String(a[k])
+        const keys = kind === 'experience' ? ['projectName', 'owner', 'country', 'city', 'currency', 'role', 'scope', 'start', 'end'] : ['type', 'name', 'verify', 'certNo', 'issuer', 'issueDate', 'expireDate', 'scope', 'note']
+        for (const k of keys) if (a[k] !== undefined && a[k] !== '') row[k] = String(a[k])
+        if (kind === 'experience' && typeof a.amount === 'number' && isFinite(a.amount)) row.amount = a.amount
         store.companies[i] = { ...co, [kind]: list.map((d) => (d.id === target.id ? row : d)) }
         store.save('companies')
         // 类型变了，文件跟着挪到「入库资料 / 其他资料」
         if (kind === 'docs') organizeCompanyDocFiles(store, [co.id])
         const what = row.type !== target.type ? `类型「${target.type}」→「${row.type}」` : '信息'
         // 撤销：字段改回去，文件用现在的路径，再按原类型挪回去
-        record(store, 'update_company_doc', `修改单位「${co.name}」的资料「${row.name}」${what}`, () => {
+        record(store, 'update_company_doc', `修改单位「${co.name}」的${kind === 'experience' ? '项目经验' : '资料'}「${row.name || row.projectName}」${what}`, () => {
           store.companies = store.companies.map((x: any) =>
             x.id !== co.id ? x : { ...x, [kind]: (x[kind] || []).map((d: any) => (d.id === prev.id ? { ...prev, files: d.files } : d)) }
           )
