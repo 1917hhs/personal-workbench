@@ -45,8 +45,8 @@ export const DEFAULT_SETTINGS = {
   map: { provider: 'esri', key: '' },
   focus: { work: 25, shortBreak: 5, longBreak: 15, sound: true },
   // 语音识别：选用的本机识别模型 id（模型文件在用户数据目录 asr-models 下）
-  asr: { model: '', dir: '' },
-  ai: { level: 'off', port: 17321, token: '' },
+  asr: { model: '', dir: '' } as { model?: string; dir?: string },
+  ai: { level: 'off' as 'off' | 'read' | 'write', port: 17321, token: '' },
   members: [] as { id: string; name: string; title?: string }[],
   // 项目目录模板：可以存多套，应对不同类型的工作。文件夹可以用「/」写多层，如「05 施工图/结构」
   templates: [
@@ -96,9 +96,12 @@ export const DEFAULT_SETTINGS = {
     { color: '#ef4444', label: '重要' },
     { color: '#8b5cf6', label: '参考' }
   ],
-  theme: 'system',
+  theme: 'system' as 'system' | 'light' | 'dark',
   projectsRoot: ''
 }
+
+/** 设置的结构（按默认设置推出来；设置文件里多出来的旧字段照样保留） */
+export type Settings = typeof DEFAULT_SETTINGS
 
 export function readJson<T>(file: string, fallback: T): T {
   try {
@@ -256,7 +259,7 @@ export class Store {
   flows: Flow[] = []
   /** 履约成本：每个项目一条，记各合同包的责任成本、签订价、收入和汇率 */
   costs: Cost[] = []
-  settings: any = structuredClone(DEFAULT_SETTINGS)
+  settings: Settings = structuredClone(DEFAULT_SETTINGS)
   /** 启动时读数据遇到的问题（文件损坏等），界面上提示一次 */
   loadProblems: string[] = []
 
@@ -345,7 +348,7 @@ export class Store {
       this.settings.templates = preset
       this.settings.defaultTemplateId = 'general'
     }
-    delete this.settings.template
+    delete (this.settings as any).template
     // 升级后立刻写回，设置文件里不再留旧格式
     if (migrate) this.save('settings')
     if (!this.settings.templates?.length) this.settings.templates = structuredClone(DEFAULT_SETTINGS.templates)
