@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
-import { addDays, api, daysBetween, endOfWeek, isActive, isArchived, needsAttention, stageOf, uid, useApp, ymd } from '../lib'
+import { addDays, api, daysBetween, endOfWeek, isActive, isArchived, needsAttention, stageOf, strip, uid, useApp, ymd } from '../lib'
 import { Empty, Modal, StageDot, Tabs, LazyList } from '../ui'
 import { groupTodos, QuickAdd, TodoRow } from './Todos'
 import { DeadlineTag } from './Projects'
 import { FocusStats } from './Focus'
-import { strip } from './Knowledge'
 import ProcurementCard from './Procurement'
 
 const WEEK = ['一', '二', '三', '四', '五', '六', '日']

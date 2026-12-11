@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { api, errMsg, flushers, fmtTime, uid, useApp, useRemember, ymd, addDays } from '../lib'
+import { api, errMsg, flushers, fmtTime, uid, useApp, useRemember, ymd, addDays, strip } from '../lib'
 import { Modal } from '../ui'
 import KbEditor, { KbEditorHandle, pageHref } from './KbEditor'
 import { refsOfHtml } from '../memoNodes'
@@ -7,8 +7,6 @@ import { refsOfHtml } from '../memoNodes'
 // 备忘录：左边按时间分组的列表，右边直接编辑。正文里可以插入图片、录音、视频、附件，
 // 也可以引用资料库和项目里的文件（只记位置，文件被删除时会提示这里引用了它）。
 // 数据仍是原来知识库的页面（kb/pages），页面之间的「[[」链接照常可用。
-
-export const strip = (h: string) => String(h || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim()
 
 /** 列表里显示的标题：没写标题就用正文第一行 */
 const titleOf = (p: any) => (p.title || '').trim() || strip(p.html).slice(0, 40) || '新备忘录'

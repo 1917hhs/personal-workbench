@@ -309,5 +309,8 @@ export const refWarn = (refs: { title: string; files: string[] }[]) =>
       (refs.length > 12 ? `\n…还有 ${refs.length - 12} 处` : '')
     : ''
 
+/** HTML 转成一行纯文本（备忘录列表标题、工作台摘要用） */
+export const strip = (h: string) => String(h || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim()
+
 /** 中文排序比较器：建一次反复用，比每次 localeCompare(…, 'zh-CN') 快很多 */
 export const zhSort = new Intl.Collator('zh-CN').compare

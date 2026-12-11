@@ -1,20 +1,22 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, AppCtx, AppData, Ctx, errMsg, flushers, Nav, stageOf, useApp as useAppCtx, ymd } from './lib'
 import { AskHost, Modal, PageBoundary } from './ui'
 import Home from './pages/Home'
 import Projects from './pages/Projects'
 import ProjectView from './pages/ProjectView'
 import Todos from './pages/Todos'
-import Settings from './pages/Settings'
 import Contacts from './pages/Contacts'
-import Library from './pages/Library'
-import Knowledge from './pages/Knowledge'
-import Flows from './pages/Flows'
-import Costs from './pages/Costs'
-import MapPage from './pages/MapPage'
 import { FocusWidget } from './pages/Focus'
-import Inquiries from './pages/Inquiries'
 import { Icon } from './icons'
+
+// 不常用或体积大的页面（编辑器、地图、流程图…）打开时才加载，启动更快
+const Settings = lazy(() => import('./pages/Settings'))
+const Library = lazy(() => import('./pages/Library'))
+const Knowledge = lazy(() => import('./pages/Knowledge'))
+const Flows = lazy(() => import('./pages/Flows'))
+const Costs = lazy(() => import('./pages/Costs'))
+const MapPage = lazy(() => import('./pages/MapPage'))
+const Inquiries = lazy(() => import('./pages/Inquiries'))
 
 const PAGE_NAMES: Record<Nav['page'], string> = {
   home: '工作台',
@@ -323,6 +325,7 @@ export default function App() {
         </aside>
         <main className="main" ref={mainRef}>
           <PageBoundary key={nav.page + (nav.projectId || '') + (nav.inquiryId || '')} name={nav.page}>
+          <Suspense fallback={<div className="empty">正在加载…</div>}>
           {nav.page === 'home' && <Home />}
           {nav.page === 'projects' && <Projects />}
           {nav.page === 'project' && nav.projectId && <ProjectView key={nav.projectId + (nav.tab || '') + (nav.select || '')} id={nav.projectId} select={nav.select} tab={nav.tab} />}
@@ -335,6 +338,7 @@ export default function App() {
           {nav.page === 'map' && <MapPage key={nav.projectId || ''} focusId={nav.projectId} />}
           {nav.page === 'inquiries' && <Inquiries key={nav.inquiryId || ''} focusId={nav.inquiryId} />}
           {nav.page === 'settings' && <Settings key={nav.settingsSection || ''} section={nav.settingsSection} />}
+          </Suspense>
           </PageBoundary>
         </main>
       </div>
