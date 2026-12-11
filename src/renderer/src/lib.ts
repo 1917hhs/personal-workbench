@@ -18,6 +18,7 @@ declare global {
 export const api = window.api
 
 import { ymd } from '../../shared/util'
+import { extOf, FILE_CATS } from '../../shared/fileTypes'
 export { newId as uid } from '../../shared/util'
 /** 本地日期 YYYY-MM-DD（主进程和界面共用一份） */
 export { ymd }
@@ -153,19 +154,9 @@ export function fmtSize(n?: number) {
   return (n / 1024 ** 3).toFixed(2) + ' GB'
 }
 
-export const CATS: { id: string; name: string; exts: string[]; color: string }[] = [
-  { id: 'doc', name: '文档', exts: ['doc', 'docx', 'wps', 'txt', 'md', 'rtf', 'odt'], color: '#2563eb' },
-  { id: 'sheet', name: '表格', exts: ['xls', 'xlsx', 'xlsm', 'csv', 'et', 'ods'], color: '#16a34a' },
-  { id: 'pdf', name: 'PDF', exts: ['pdf', 'ofd'], color: '#dc2626' },
-  { id: 'drawing', name: '图纸', exts: ['dwg', 'dxf', 'dwf', 'rvt', 'skp', '3dm', 'shp', 'kml', 'kmz', 'geojson'], color: '#7c3aed' },
-  { id: 'image', name: '图片', exts: ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'tif', 'tiff', 'webp', 'svg', 'heic'], color: '#0891b2' },
-  { id: 'video', name: '视频', exts: ['mp4', 'mov', 'avi', 'mkv', 'wmv', 'webm', 'mp3', 'wav', 'm4a'], color: '#db2777' }
-]
-
-export function extOf(name: string) {
-  const i = name.lastIndexOf('.')
-  return i < 0 ? '' : name.slice(i + 1).toLowerCase()
-}
+/** 文件分类（和主进程共用一份） */
+export const CATS = FILE_CATS
+export { extOf }
 
 export function catOf(name: string) {
   const e = extOf(name)

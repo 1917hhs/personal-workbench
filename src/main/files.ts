@@ -1,20 +1,11 @@
 import fs from 'fs'
 import path from 'path'
 import { xlsx, mammoth } from './lazyLibs'
+import { extOf, FILE_CATS } from '../shared/fileTypes'
 
-export const CATEGORIES: Record<string, string[]> = {
-  doc: ['doc', 'docx', 'wps', 'txt', 'md', 'rtf', 'odt'],
-  sheet: ['xls', 'xlsx', 'xlsm', 'csv', 'et', 'ods'],
-  pdf: ['pdf', 'ofd'],
-  drawing: ['dwg', 'dxf', 'dwf', 'rvt', 'skp', '3dm', 'shp', 'kml', 'kmz', 'geojson'],
-  image: ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'tif', 'tiff', 'webp', 'svg', 'heic'],
-  video: ['mp4', 'mov', 'avi', 'mkv', 'wmv', 'webm', 'mp3', 'wav', 'm4a']
-}
+export { extOf }
 
-export function extOf(name: string) {
-  const i = name.lastIndexOf('.')
-  return i < 0 ? '' : name.slice(i + 1).toLowerCase()
-}
+export const CATEGORIES: Record<string, string[]> = Object.fromEntries(FILE_CATS.map((c) => [c.id, c.exts]))
 
 export function categoryOf(name: string) {
   const e = extOf(name)

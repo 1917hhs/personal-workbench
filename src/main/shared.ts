@@ -170,36 +170,29 @@ export function retargetAbs(store: Store, fromAbs: string, toAbs: string) {
   }
   store.inquiries = store.inquiries.map(walk)
   if (inqChanged) store.save('inquiries')
-  // 待办里关联的文件 / 文件夹
-  let todoChanged = false
-  for (const t of store.todos) {
-    for (const f of t.files || []) {
+  /** 一组关联文件（{ path, name }）里指向旧位置的改过去，返回有没有改动 */
+  const fixLinks = (files: { path: string; name: string }[] | undefined) => {
+    let changed = false
+    for (const f of files || []) {
       const nw = fix(f.path)
       if (nw !== f.path) {
         f.path = nw
         f.name = path.basename(nw)
-        todoChanged = true
+        changed = true
       }
     }
+    return changed
   }
+  // 待办里关联的文件 / 文件夹
+  let todoChanged = false
+  for (const t of store.todos) if (fixLinks(t.files)) todoChanged = true
   if (todoChanged) {
     store.save('todos')
     onDataChanged()
   }
   // 履约成本里合同包引用的文件 / 文件夹
   let costChanged = false
-  for (const c of store.costs) {
-    for (const pk of c.packages || []) {
-      for (const f of pk.files || []) {
-        const nw = fix(f.path)
-        if (nw !== f.path) {
-          f.path = nw
-          f.name = path.basename(nw)
-          costChanged = true
-        }
-      }
-    }
-  }
+  for (const c of store.costs) for (const pk of c.packages || []) if (fixLinks(pk.files)) costChanged = true
   if (costChanged) {
     store.save('costs')
     onDataChanged()

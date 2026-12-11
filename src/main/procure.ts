@@ -22,6 +22,11 @@ export const clean = (s: string) => {
   if (/^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$/i.test(t)) t = '_' + t
   return t || '未命名'
 }
+/** 复制进来的文件改名用：文件名部分按 clean 处理，扩展名保留 */
+const cleanFileName = (name: string) => {
+  const ext = path.extname(name)
+  return ext && ext.length < name.length ? clean(name.slice(0, -ext.length)) + ext : clean(name)
+}
 /** 比较单位名用：去掉重音和附加符号（İ Ş Ç Ğ Ö Ü 等土耳其字母按拉丁字母算）、大小写、空格和标点 */
 export const normName = (s: any) =>
   String(s || '')
@@ -58,9 +63,7 @@ export function storeInquiryFiles(store: Store, inquiry: { projectId?: string | 
       out.push(src)
       continue
     }
-    const base = path.basename(src)
-    const ext = path.extname(base)
-    const target = uniqueTarget(dir, ext && ext.length < base.length ? clean(base.slice(0, -ext.length)) + ext : clean(base))
+    const target = uniqueTarget(dir, cleanFileName(path.basename(src)))
     if (fs.statSync(src).isDirectory()) fs.cpSync(src, target, { recursive: true })
     else fs.copyFileSync(src, target)
     out.push(target)
@@ -88,9 +91,7 @@ export function storeCompanyFiles(store: Store, companyName: string, kind: 'docs
       continue
     }
     fs.mkdirSync(dir, { recursive: true })
-    const base = path.basename(src)
-    const ext = path.extname(base)
-    const target = uniqueTarget(dir, ext && ext.length < base.length ? clean(base.slice(0, -ext.length)) + ext : clean(base))
+    const target = uniqueTarget(dir, cleanFileName(path.basename(src)))
     fs.copyFileSync(src, target)
     out.push(target)
   }
