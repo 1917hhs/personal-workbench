@@ -21,7 +21,7 @@ const NUM_FIELDS: [keyof Settlement, string, string?][] = [
   ['payable', '本期应付（含税）', '空着按公式算']
 ]
 
-export function SettleDialog({ pkg, company, currencies, onSave, onClose }: { pkg: Pkg; company: string; currencies: string[]; onSave: (list: Settlement[]) => void; onClose: () => void }) {
+export function SettleDialog({ pkg, projectId, company, currencies, onSave, onClose }: { pkg: Pkg; projectId: string; company: string; currencies: string[]; onSave: (list: Settlement[]) => void; onClose: () => void }) {
   const { data, toast } = useApp()
   const [list, setList] = useState<Settlement[]>(() => sortSettlements(pkg.settlements))
   const blank = (): Settlement => {
@@ -225,12 +225,23 @@ export function SettleDialog({ pkg, company, currencies, onSave, onClose }: { pk
               <button className="btn small" onClick={() => setPicking(true)}>🔗 从项目或资料库选择</button>
               <button
                 className="btn small"
+                title="复制到项目文件夹里这个合同包的「结算 / 期次」文件夹统一存放"
                 onClick={async () => {
-                  const paths: string[] = await api.call('dialog:pickFiles', '选择结算单')
-                  if (paths.length) addFiles(paths.map((p) => ({ path: p, name: p.split(/[\\/]/).pop()! })))
+                  const paths: string[] = await api.call('dialog:pickFiles', '选择结算单（会复制到项目的结算文件夹）')
+                  if (!paths.length) return
+                  try {
+                    const links: FileLink[] = await api.call('cost:storeSettleFiles', projectId, pkg, { no: cur?.no, date: cur?.date }, paths)
+                    addFiles(links)
+                    toast('已复制到项目的结算文件夹')
+                  } catch (e: any) {
+                    toast(e.message || String(e))
+                  }
                 }}
               >
-                电脑上的文件…
+                ⬆ 上传结算单…
+              </button>
+              <button className="btn small" title="打开这个合同包的结算文件夹" onClick={() => api.call('cost:openSettleDir', projectId, pkg).catch((e: any) => toast(e.message || String(e)))}>
+                📂 结算文件夹
               </button>
             </div>
             <FileChips files={cur.files || []} onRemove={(i) => set({ files: (cur.files || []).filter((_, j) => j !== i) })} />
@@ -245,9 +256,14 @@ export function SettleDialog({ pkg, company, currencies, onSave, onClose }: { pk
           </div>
         </div>
       ) : (
-        <button className="btn" style={{ marginTop: 10 }} onClick={() => setCur(blank())}>
-          + 结算单
-        </button>
+        <div className="row" style={{ marginTop: 10, gap: 6 }}>
+          <button className="btn" onClick={() => setCur(blank())}>
+            + 结算单
+          </button>
+          <button className="btn" title="打开项目文件夹里这个合同包的结算文件夹" onClick={() => api.call('cost:openSettleDir', projectId, pkg).catch((e: any) => toast(e.message || String(e)))}>
+            📂 结算文件夹
+          </button>
+        </div>
       )}
       {picking && <RefPicker title="引用结算单" okLabel="引用" onClose={() => setPicking(false)} onPick={fromPicker} />}
     </Modal>

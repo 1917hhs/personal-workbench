@@ -6,6 +6,7 @@ import type { Ctx } from '../ctx'
 import { newId } from '../../../shared/util'
 import { fillSettlement, onlyFinal, settleSummary, sortSettlements, statusAfterSettle } from '../../../shared/settle'
 import type { Settlement } from '../../../shared/types'
+import { storeSettleFiles } from '../../settleFiles'
 
 // 履约成本：查成本表和合同包，记录给分包 / 供应商的结算
 export default function costsTools(store: Store, c: Ctx): Tool[] {
@@ -53,7 +54,7 @@ export default function costsTools(store: Store, c: Ctx): Tool[] {
         '给成本表里的一个合同包记一期结算（如期中付款证书 IPC），传 settlementId 就修改已有的那一期（只改传入的字段）。金额按结算单原币填、不含税的照实填：' +
         'cumDone 累计完成（不含税，合同内）、variation 累计变更（不含税，减项为负）、retention 累计保留金、deduct 累计预付款扣回及其他扣款、prevPaid 以前已付（不含税）、net 本期净额（不含税）、vat 本期增值税、withholding 增值税预扣（填正数）、payable 本期应付（含税）。' +
         'net、payable 不填会按公式算：net = cumDone + variation − retention − deduct − prevPaid，payable = net + vat − withholding。' +
-        'final=true 表示这一期是最终结算：它的累计结算（cumDone + variation）就是结算价，合同包状态改为「已结算」，成本对比改按结算价算节超；同一合同包只能有一期是最终结算。files 填结算单文件的绝对路径（只引用，不复制）。',
+        'final=true 表示这一期是最终结算：它的累计结算（cumDone + variation）就是结算价，合同包状态改为「已结算」，成本对比改按结算价算节超；同一合同包只能有一期是最终结算。files 填结算单及相关文件的绝对路径，会复制到项目文件夹里这个合同包的结算文件夹（如「…/土耳其SIRO电气工程/06结算/IPC02 2026-11-16」），已在结算文件夹里的不再复制。',
       inputSchema: obj(
         {
           costId: str,
@@ -72,7 +73,8 @@ export default function costsTools(store: Store, c: Ctx): Tool[] {
           vat: num,
           withholding: num,
           payable: num,
-          files: { type: 'array', items: str },
+          files: { type: 'array', items: str, description: '结算单及相关文件的绝对路径' },
+          copy: { type: 'boolean', description: '默认 true：文件复制进项目文件夹的结算文件夹；false = 只引用原位置（文件已在项目里时用）' },
           note: str
         },
         ['costId', 'packageId']
@@ -95,10 +97,12 @@ export default function costsTools(store: Store, c: Ctx): Tool[] {
         // 改了组成部分、没重新给净额 / 应付时，重新按公式算
         if (old && a.net === undefined && ['cumDone', 'variation', 'retention', 'deduct', 'prevPaid'].some((f) => a[f] !== undefined)) s.net = null
         if (old && a.payable === undefined && ['cumDone', 'variation', 'retention', 'deduct', 'prevPaid', 'net', 'vat', 'withholding'].some((f) => a[f] !== undefined)) s.payable = null
-        if (Array.isArray(a.files)) {
+        if (Array.isArray(a.files) && a.files.length) {
           for (const p of a.files) if (!fs.existsSync(String(p))) throw new Error('文件不存在：' + p)
+          // 复制进项目里这个合同包的「结算/<期次>」文件夹统一存放
+          const links = a.copy === false ? a.files.map((p: string) => ({ path: String(p), name: path.basename(String(p)) })) : storeSettleFiles(store, rec.projectId, k, { no: s.no, date: s.date }, a.files.map(String))
           const have = s.files || []
-          s.files = [...have, ...a.files.filter((p: string) => !have.some((f: any) => path.resolve(f.path) === path.resolve(p))).map((p: string) => ({ path: String(p), name: path.basename(String(p)) }))]
+          s.files = [...have, ...links.filter((l: any) => !have.some((f: any) => path.resolve(f.path).toLowerCase() === path.resolve(l.path).toLowerCase()))]
         }
         const done = fillSettlement(s)
         const next = sortSettlements(old ? list.map((x) => (x.id === done.id ? done : x)) : [...list, done])

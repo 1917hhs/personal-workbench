@@ -447,6 +447,7 @@ export function CostDetail({ rec, allRecs, openPkgId, onOpened, onRemove }: { re
       {settleOf && (
         <SettleDialog
           pkg={settleOf}
+          projectId={rec.projectId}
           company={co(settleOf.companyId)}
           currencies={currencies}
           onClose={() => setSettleOf(null)}

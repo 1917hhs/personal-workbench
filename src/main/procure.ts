@@ -23,7 +23,7 @@ export const clean = (s: string) => {
   return t || '未命名'
 }
 /** 复制进来的文件改名用：文件名部分按 clean 处理，扩展名保留 */
-const cleanFileName = (name: string) => {
+export const cleanFileName = (name: string) => {
   const ext = path.extname(name)
   return ext && ext.length < name.length ? clean(name.slice(0, -ext.length)) + ext : clean(name)
 }

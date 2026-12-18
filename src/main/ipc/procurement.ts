@@ -5,6 +5,7 @@ import { clean as cleanName, storeCompanyFiles, storeInquiryFiles, trashInquiryF
 import { assertUnlocked, lockedProjectOf } from '../shared'
 import { buildInquiryBook, exportOptions, type ExportReq } from '../inqExport'
 import { buildCostBook, buildLedgerBook } from '../costExport'
+import { settleDirOf, storeSettleFiles } from '../settleFiles'
 import type { IpcCtx } from './ctx'
 
 // 采购：询价 / 回价 / 单位附件的文件、比价表与成本表导出、单位选项改名
@@ -44,6 +45,10 @@ export function registerProcurement({ store, getWin, h, all }: IpcCtx) {
     if (m.response === 1) shell.showItemInFolder(r.filePath)
     return r.filePath
   })
+
+  // 结算单：复制进项目里合同包的「结算/<期次>」文件夹；打开结算文件夹（见 settleFiles.ts）
+  h('cost:storeSettleFiles', (projectId: string, pkg: any, period: { no?: string; date?: string }, paths: string[]) => storeSettleFiles(store, projectId, pkg, period, paths))
+  h('cost:openSettleDir', (projectId: string, pkg: any) => shell.openPath(settleDirOf(store, projectId, pkg)))
 
   // 履约成本表导出 Excel（见 costExport.ts）
   h('cost:export', async (arg: string | { ledger: any }) => {
