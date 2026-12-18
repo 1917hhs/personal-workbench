@@ -1,6 +1,7 @@
 import type { Store } from './store'
 import { buildXlsx, textWidth, type Cell, type Sheet, type Style } from './xlsxw'
 import { ymd } from '../shared/util'
+import { actualCost } from '../shared/settle'
 
 // 履约成本导出：一个项目的成本表 → Excel。
 // 「合同包对比」按当前显示币种和当前汇率方案换算，原币金额另列；「汇率」列出所有保存过的方案，标出本次用的那套。
@@ -64,12 +65,13 @@ export function buildCostBook(store: Store, costId: string) {
   const inq = (id?: string) => store.inquiries.find((x) => x.id === id)?.name || ''
   const today = ymd()
   const hasIncome = pkgs.some((k) => has(k.income))
+  const anySettled = pkgs.some((k) => actualCost(k).settled)
   const rateText = active ? Object.entries(active.rates || {}).map(([c, v]) => `1 USD = ${v} ${c}`).join('，') : ''
-  const subLine = `导出日期 ${today} · 金额按 ${disp} 显示${perPkg ? ' · 各合同包按自己选的汇率方案换算（见「汇率方案」列和「汇率」表），未单独选的用默认方案：' + label(active) : active ? ` · 汇率方案：${label(active)}（${rateText || '仅美元'}）` : ' · 未设汇率'} · 节超 = 责任成本 − 签订价，正数节约、负数超支`
+  const subLine = `导出日期 ${today} · 金额按 ${disp} 显示${perPkg ? ' · 各合同包按自己选的汇率方案换算（见「汇率方案」列和「汇率」表），未单独选的用默认方案：' + label(active) : active ? ` · 汇率方案：${label(active)}（${rateText || '仅美元'}）` : ' · 未设汇率'} · 节超 = 责任成本 − 签订价，正数节约、负数超支${anySettled ? '；已最终结算的合同包按结算价算（状态为「已结算」）' : ''}`
 
   const cols = [
     '序号', '品类', '招标方式', '合同包（工程名称）', '招标编号', '中标单位', '单位性质', '状态', ...(perPkg ? ['汇率方案'] : []),
-    `责任成本（${disp}）`, `签订价（${disp}）`, '签订价 / 责任成本', `节超（${disp}）`, '节超率',
+    `责任成本（${disp}）`, anySettled ? `签订 / 结算价（${disp}）` : `签订价（${disp}）`, anySettled ? '实际 / 责任成本' : '签订价 / 责任成本', `节超（${disp}）`, '节超率',
     ...(hasIncome ? [`对应收入（${disp}）`, `毛利（${disp}）`, '毛利率'] : []),
     '责任成本（原币）', '原币', '签订价（原币）', '原币',
     ...(hasIncome ? ['对应收入（原币）', '原币'] : []),
@@ -90,7 +92,7 @@ export function buildCostBook(store: Store, costId: string) {
   pkgs.forEach((k, idx) => {
     const fx = makeFx(setOf(k)?.rates || {})
     const b = fx(k.budget, disp)
-    const c = fx(k.contract, disp)
+    const c = fx(actualCost(k).money, disp) // 最终结算后按结算价
     const i = fx(k.income, disp)
     if ((has(k.budget) && b === null) || (has(k.contract) && c === null) || (has(k.income) && i === null)) missing = true
     const diff = b !== null && c !== null ? b - c : null

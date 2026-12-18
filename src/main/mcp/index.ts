@@ -15,6 +15,7 @@ import kbTools from './tools/kb'
 import companiesTools from './tools/companies'
 import flowsTools from './tools/flows'
 import inquiriesTools from './tools/inquiries'
+import costsTools from './tools/costs'
 
 export { aiLog, undoAiAction, checkArgs } from './core'
 
@@ -36,7 +37,7 @@ function tools(store: Store): Tool[] {
   let list = toolCache.get(store)
   if (!list) {
     const c = makeCtx(store)
-    list = [...profileTools(store, c), ...projectsTools(store, c), ...peopleTools(store, c), ...libraryTools(store, c), ...kbTools(store, c), ...companiesTools(store, c), ...flowsTools(store, c), ...inquiriesTools(store, c)]
+    list = [...profileTools(store, c), ...projectsTools(store, c), ...peopleTools(store, c), ...libraryTools(store, c), ...kbTools(store, c), ...companiesTools(store, c), ...flowsTools(store, c), ...inquiriesTools(store, c), ...costsTools(store, c)]
     toolCache.set(store, list)
   }
   return list

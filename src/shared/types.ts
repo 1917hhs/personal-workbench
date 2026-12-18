@@ -355,6 +355,42 @@ export interface CostPackage {
   handler?: string
   /** 超支 / 亏损原因分析 */
   reason?: string
+  /** 给分包 / 供应商的结算记录（期中付款证书等），按期次一条 */
+  settlements?: Settlement[]
+}
+/**
+ * 一次结算（如期中付款证书 IPC）。金额都是这张结算单的币种；
+ * 本期净额 = 累计完成 + 累计变更 − 累计保留金 − 累计扣款 − 以前已付；本期应付 = 本期净额 + 增值税 − 增值税预扣
+ */
+export interface Settlement {
+  id: string
+  /** 期次 / 编号，如 IPC02 */
+  no?: string
+  /** 结算日期 */
+  date?: string
+  currency?: string
+  /** 累计完成产值（不含税，合同内） */
+  cumDone?: number | null
+  /** 累计变更（不含税，可为负） */
+  variation?: number | null
+  /** 最终结算：这一期的累计结算就是合同包的结算价，成本对比按它算 */
+  final?: boolean
+  /** 累计扣留保留金 */
+  retention?: number | null
+  /** 累计扣回预付款及其他扣款 */
+  deduct?: number | null
+  /** 以前累计已付（不含税） */
+  prevPaid?: number | null
+  /** 本期结算净额（不含税） */
+  net?: number | null
+  /** 本期增值税 */
+  vat?: number | null
+  /** 增值税预扣（正数，从应付里扣掉） */
+  withholding?: number | null
+  /** 本期应付（含税） */
+  payable?: number | null
+  files?: FileLink[]
+  note?: string
 }
 /** 一套汇率：1 USD = r 外币 */
 export interface RateSet {
