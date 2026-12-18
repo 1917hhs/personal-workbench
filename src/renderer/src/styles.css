@@ -1005,6 +1005,9 @@ tr.drop-row.over td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
 .settle-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px 10px; }
 .settle-final-opt { display: flex; align-items: center; gap: 6px; font-size: 13px; align-self: end; padding-bottom: 8px; cursor: pointer; }
 .settle-final { margin-left: 6px; font-size: 11px; }
+.cost-kpi-bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; margin: 6px 0 2px; }
+.cost-kpi-bar > div { height: 100%; background: var(--good); border-radius: 3px; }
+.cost-kpi-bar > div.over { background: var(--danger, #dc2626); }
 .cost-settled-tag { display: inline-block; margin-left: 6px; font-size: 10.5px; padding: 0 5px; border-radius: 3px; background: color-mix(in srgb, var(--good) 14%, transparent); color: var(--good); font-weight: 400; }
 .bid-hint { font-size: 11.5px; color: var(--text-3); margin-top: 4px; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .bid-hint button { border: 1px solid var(--line); background: var(--panel); border-radius: 4px; padding: 0 6px; font: 11.5px Consolas, monospace; color: var(--accent); cursor: pointer; }

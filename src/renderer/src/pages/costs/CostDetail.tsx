@@ -154,6 +154,15 @@ export function CostDetail({ rec, allRecs, openPkgId, onOpened, onRemove }: { re
   const hasIncome = rows.some((r) => hasAmt(r.k.income))
   // 有合同包已最终结算：成本对比里它按结算价算
   const anySettled = rows.some((r) => r.settled)
+  // 结算情况的项目汇总：累计结算合计，对比全项目的责任成本、签订价（都按显示币种）
+  const sTot = {
+    n: rows.filter((r) => r.st).length,
+    fin: rows.filter((r) => r.st?.final).length,
+    cum: sum((r) => r.sCum),
+    pay: sum((r) => r.sPay),
+    ret: sum((r) => r.sRet),
+    sign: sum((r) => r.signedC)
+  }
   const co = (id?: string | null) => data.companies.find((c) => c.id === id)?.name || ''
   const signedN = pkgs.filter((k) => SIGNED.includes(k.status || '')).length
 
@@ -210,6 +219,26 @@ export function CostDetail({ rec, allRecs, openPkgId, onOpened, onRemove }: { re
         </button>
       </div>
 
+      {view === 'settle' && pkgs.length > 0 ? (
+        <div className="cost-kpis">
+          <Kpi label="累计结算合计（不含税）" value={sTot.n ? fmt(sTot.cum, 2) : '—'} unit={disp} sub={`${sTot.n} / ${pkgs.length} 个合同包已有结算${sTot.fin ? ` · ${sTot.fin} 个已最终结算` : ''}`} />
+          <Kpi
+            label="累计结算 / 责任成本"
+            value={tot.budget ? pct(sTot.cum / tot.budget) : '—'}
+            bar={tot.budget ? sTot.cum / tot.budget : undefined}
+            sub={tot.budget ? `全项目责任成本 ${fmt(tot.budget)} · 尚余 ${fmt(tot.budget - sTot.cum)}` : '合同包里填「责任成本」'}
+            tone={tot.budget && sTot.cum > tot.budget ? 'bad' : undefined}
+          />
+          <Kpi
+            label="累计结算 / 签订价"
+            value={sTot.sign ? pct(sTot.cum / sTot.sign) : '—'}
+            bar={sTot.sign ? sTot.cum / sTot.sign : undefined}
+            sub={sTot.sign ? `全项目签订价 ${fmt(sTot.sign, 2)} · 未结算 ${fmt(sTot.sign - sTot.cum, 2)}` : '还没有填签订价'}
+            tone={sTot.sign && sTot.cum > sTot.sign ? 'bad' : undefined}
+          />
+          <Kpi label="累计应付（含税）" value={sTot.n ? fmt(sTot.pay, 2) : '—'} unit={disp} sub={`证书应付合计，不是实际已付${sTot.ret ? ` · 扣保留金 ${fmt(sTot.ret, 2)}` : ''}`} />
+        </div>
+      ) : (
       <div className="cost-kpis">
         <Kpi label="责任成本合计" value={rows.some((r) => r.b !== null) ? fmt(tot.budget) : '—'} unit={disp} sub={rows.some((r) => r.b !== null) ? `${rows.filter((r) => r.b !== null).length} 个合同包已填` : '合同包里填「责任成本」'} />
         <Kpi label={anySettled ? '签订 / 结算价合计' : '签订价合计'} value={rows.some((r) => r.c !== null) ? fmt(tot.contract, 2) : '—'} unit={disp} sub={signed.length ? `${signed.length} 个可对比 · 对应责任成本 ${fmt(tot.signedBudget)}` : rows.some((r) => r.c !== null) ? '缺责任成本，暂不能对比' : '还没有填签订价'} />
@@ -229,6 +258,7 @@ export function CostDetail({ rec, allRecs, openPkgId, onOpened, onRemove }: { re
           <Kpi label="招采时效（平均）" value={procAvg === null ? '—' : procAvg.toFixed(0)} unit="天" sub={`发标 → 定标 · 合同时效 ${contractAvg === null ? '—' : contractAvg.toFixed(0) + ' 天'}`} />
         )}
       </div>
+      )}
 
       {pkgs.length > 0 && (
         <div className="cost-bar-row">
@@ -592,7 +622,7 @@ function SettleRow({ r, disp, onOpen }: { r: any; disp: string; onOpen: () => vo
   )
 }
 
-function Kpi({ label, value, unit, sub, tone }: { label: string; value: string; unit?: string; sub?: string; tone?: 'good' | 'bad' }) {
+function Kpi({ label, value, unit, sub, tone, bar }: { label: string; value: string; unit?: string; sub?: string; tone?: 'good' | 'bad'; bar?: number }) {
   return (
     <div className={'card cost-kpi' + (tone ? ' ' + tone : '')}>
       <div className="stat-label">{label}</div>
@@ -600,6 +630,11 @@ function Kpi({ label, value, unit, sub, tone }: { label: string; value: string; 
         {value}
         {unit && value !== '—' && <span className="cost-kpi-u">{unit}</span>}
       </div>
+      {bar !== undefined && isFinite(bar) && (
+        <div className="cost-kpi-bar">
+          <div className={bar > 1 ? 'over' : ''} style={{ width: Math.min(100, Math.max(0, bar * 100)) + '%' }} />
+        </div>
+      )}
       {sub && <div className="stat-sub">{sub}</div>}
     </div>
   )
