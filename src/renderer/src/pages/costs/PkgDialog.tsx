@@ -234,6 +234,8 @@ export function PkgDialog({ pkg, project, country, peers, currencies, sets, defa
         <div className="pkg-dates">
           {(
             [
+              ['applyDate', '招采申请审批完成'],
+              ['docDate', '采购文件审批完成'],
               ['tenderDate', '招标文件发出'],
               ['openDate', '开标'],
               ['awardDate', '定标审批完成'],

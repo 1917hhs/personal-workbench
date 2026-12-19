@@ -37,6 +37,7 @@ export default function costsTools(store: Store, c: Ctx): Tool[] {
                   company: coName(k.companyId),
                   contractNo: k.contractNo || '',
                   status: k.status || '',
+                  procurement: Object.fromEntries(['category', 'method', 'bidNo', 'nature', 'handler', 'applyDate', 'docDate', 'tenderDate', 'openDate', 'awardDate', 'signDate'].filter((f) => k[f]).map((f) => [f, k[f]])),
                   budget: money(k.budget),
                   contract: money(k.contract),
                   settlement: s ? { periods: s.count, currency: s.currency, cumTotal: s.cumDone, variation: s.variation, final: s.final, retention: s.retention, payableTotal: s.payable, last: { no: s.last.no || '', date: s.last.date || '' } } : null,
@@ -117,6 +118,59 @@ export default function costsTools(store: Store, c: Ctx): Tool[] {
           store.save('costs')
         })
         return { settlementId: done.id, ...done, files: (done.files || []).map((f) => f.path) }
+      }
+    },
+    {
+      name: 'update_cost_package',
+      write: true,
+      description:
+        '改成本表里一个合同包的招采过程信息（只改传入的字段，传空字符串 = 清空）：品类、招标方式、招标编号、单位性质、经办人、合同编号，' +
+        '以及各节点日期 YYYY-MM-DD：applyDate 招采申请（招标请示）审批完成、docDate 采购文件审批完成、tenderDate 招标文件发出、openDate 开标、awardDate 定标审批完成、signDate 合同签订。金额和结算不在这里改。',
+      inputSchema: obj(
+        {
+          costId: str,
+          packageId: str,
+          category: str,
+          method: str,
+          bidNo: str,
+          nature: str,
+          handler: str,
+          contractNo: str,
+          applyDate: str,
+          docDate: str,
+          tenderDate: str,
+          openDate: str,
+          awardDate: str,
+          signDate: str
+        },
+        ['costId', 'packageId']
+      ),
+      run: (a) => {
+        const i = store.costs.findIndex((r: any) => r.id === a.costId)
+        if (i < 0) throw new Error('找不到成本表：' + a.costId + '。先用 list_costs 查')
+        const before = structuredClone(store.costs[i])
+        const rec = structuredClone(store.costs[i]) as any
+        const k = (rec.packages || []).find((x: any) => x.id === a.packageId)
+        if (!k) throw new Error('这张成本表里没有合同包：' + a.packageId)
+        const DATES = ['applyDate', 'docDate', 'tenderDate', 'openDate', 'awardDate', 'signDate']
+        const changed: string[] = []
+        for (const f of ['category', 'method', 'bidNo', 'nature', 'handler', 'contractNo', ...DATES]) {
+          if (a[f] === undefined) continue
+          const v = String(a[f] ?? '').trim()
+          if (v && DATES.includes(f) && !/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new Error(f + ' 要写成 YYYY-MM-DD：' + v)
+          if (v) k[f] = v
+          else delete k[f]
+          changed.push(f)
+        }
+        if (!changed.length) throw new Error('没有要改的字段')
+        rec.updatedAt = new Date().toISOString()
+        store.costs[i] = rec
+        store.save('costs')
+        record(store, 'update_cost_package', `修改「${projName(rec.projectId)} · ${k.name}」招采信息：${changed.join('、')}`, () => {
+          store.costs = store.costs.map((r: any) => (r.id === before.id ? before : r))
+          store.save('costs')
+        })
+        return Object.fromEntries(['name', 'category', 'method', 'bidNo', 'nature', 'handler', 'contractNo', ...DATES].map((f) => [f, k[f] ?? '']))
       }
     }
   ]

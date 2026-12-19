@@ -75,7 +75,7 @@ export function buildCostBook(store: Store, costId: string) {
     ...(hasIncome ? [`对应收入（${disp}）`, `毛利（${disp}）`, '毛利率'] : []),
     '责任成本（原币）', '原币', '签订价（原币）', '原币',
     ...(hasIncome ? ['对应收入（原币）', '原币'] : []),
-    '招文发出', '开标', '定标审批完成', '合同签订', '招采时效（天）', '合同时效（天）', '经办人', '合同编号', '超支原因分析', '关联询价', '引用文件'
+    '招采申请审批完成', '采购文件审批完成', '招文发出', '开标', '定标审批完成', '合同签订', '招采时效（天）', '合同时效（天）', '经办人', '合同编号', '超支原因分析', '关联询价', '引用文件'
   ]
   const lead = perPkg ? 9 : 8 // 金额前面的文字列数
   const full = (s?: string) => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s)
@@ -138,6 +138,8 @@ export function buildCostBook(store: Store, costId: string) {
             { v: has(k.income) ? k.income.currency || 'USD' : '', s: cell({ align: 'center', color: C.faint }) }
           ]
         : []),
+      { v: k.applyDate || '', s: cell({ align: 'center' }) },
+      { v: k.docDate || '', s: cell({ align: 'center' }) },
       { v: k.tenderDate || '', s: cell({ align: 'center' }) },
       { v: k.openDate || '', s: cell({ align: 'center' }) },
       { v: k.awardDate || '', s: cell({ align: 'center' }) },
@@ -183,7 +185,7 @@ export function buildCostBook(store: Store, costId: string) {
     rows.push([{ v: t, s: { color: C.faint, size: 9, italic: true } }])
     merges.push([rows.length - 1, 0, rows.length - 1, n - 1])
   }
-  const base = [5, 8, 10, 26, 16, 22, 9, 8, ...(perPkg ? [18] : []), 15, 15, 10, 15, 9, ...(hasIncome ? [15, 15, 9] : []), 15, 6, 15, 6, ...(hasIncome ? [15, 6] : []), 11, 11, 12, 11, 9, 9, 8, 14, 30, 18, 40]
+  const base = [5, 8, 10, 26, 16, 22, 9, 8, ...(perPkg ? [18] : []), 15, 15, 10, 15, 9, ...(hasIncome ? [15, 15, 9] : []), 15, 6, 15, 6, ...(hasIncome ? [15, 6] : []), 13, 13, 11, 11, 12, 11, 9, 9, 8, 14, 30, 18, 40]
   const sheets: Sheet[] = [
     {
       name: '合同包对比',

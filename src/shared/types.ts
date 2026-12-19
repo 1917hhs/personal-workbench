@@ -345,6 +345,10 @@ export interface CostPackage {
   bidNo?: string
   /** 单位性质：中资 / 属地 */
   nature?: string
+  /** 招采申请（招标请示）审批完成 */
+  applyDate?: string
+  /** 采购文件审批完成 */
+  docDate?: string
   /** 招标文件发出 */
   tenderDate?: string
   /** 开标 */

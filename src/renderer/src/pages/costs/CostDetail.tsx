@@ -349,6 +349,8 @@ export function CostDetail({ rec, allRecs, openPkgId, onOpened, onRemove }: { re
                   <th>招标方式</th>
                   <th>招标编号</th>
                   <th>单位性质</th>
+                  <th title="招采申请（招标请示）审批完成">招采申请审批</th>
+                  <th title="采购文件审批完成">采购文件审批</th>
                   <th>招文发出</th>
                   <th>开标</th>
                   <th>定标</th>
@@ -362,7 +364,7 @@ export function CostDetail({ rec, allRecs, openPkgId, onOpened, onRemove }: { re
                 <tbody key={g.name || '_'}>
                   {grouped && (
                     <tr className="cost-group">
-                      <td colSpan={11}>
+                      <td colSpan={13}>
                         {g.name} <span className="faint">{g.rows.length} 个</span>
                       </td>
                     </tr>
@@ -376,6 +378,8 @@ export function CostDetail({ rec, allRecs, openPkgId, onOpened, onRemove }: { re
                       <td className="ctr">{r.k.method || '—'}</td>
                       <td className="ctr mono">{r.k.bidNo || '—'}</td>
                       <td className="ctr">{r.k.nature || '—'}</td>
+                      <td className="ctr">{r.k.applyDate || '—'}</td>
+                      <td className="ctr">{r.k.docDate || '—'}</td>
                       <td className="ctr">{r.k.tenderDate || '—'}</td>
                       <td className="ctr">{r.k.openDate || '—'}</td>
                       <td className="ctr">{r.k.awardDate || '—'}</td>
@@ -389,7 +393,7 @@ export function CostDetail({ rec, allRecs, openPkgId, onOpened, onRemove }: { re
               ))}
               <tfoot>
                 <tr>
-                  <td colSpan={8}>平均</td>
+                  <td colSpan={10}>平均</td>
                   <td className="num">{procAvg === null ? '—' : procAvg.toFixed(1) + ' 天'}</td>
                   <td className="num">{contractAvg === null ? '—' : contractAvg.toFixed(1) + ' 天'}</td>
                   <td />
