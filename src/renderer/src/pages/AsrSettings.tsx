@@ -134,7 +134,7 @@ export default function AsrSettings() {
         <span className="faint" style={{ flex: 'none' }}>模型位置</span>
         <span className="asr-path" title={st.dir}>{st.dir}</span>
         {!st.custom && <span className="tag" style={{ flex: 'none' }}>默认：软件安装目录</span>}
-        <button className="btn small" onClick={() => api.call('shell:openPath', st.dir).then((err: string) => err && toast('文件夹还不存在，装一个模型后就有了'))}>打开</button>
+        <button className="btn small" onClick={() => api.call('shell:openPath', st.dir).catch(() => toast('文件夹还不存在，装一个模型后就有了'))}>打开</button>
         <button className="btn small" onClick={() => changeDir()}>更改位置…</button>
         {st.custom && <button className="btn small" onClick={() => changeDir('')}>恢复默认</button>}
       </div>
