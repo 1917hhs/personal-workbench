@@ -187,6 +187,7 @@ export function TodoRow({ t, showProject = true, stacked = false }: { t: any; sh
   const { data, saveTodo, deleteTodo, go, toast } = useApp()
   const [open, setOpen] = useState(false)
   const [picking, setPicking] = useState(false)
+  const [over, setOver] = useState(0)
   const addFiles = (more: FileLink[]) => {
     const cur: FileLink[] = t.files || []
     const add = more.filter((m) => !cur.some((c) => normPath(c.path) === normPath(m.path)))
@@ -207,6 +208,26 @@ export function TodoRow({ t, showProject = true, stacked = false }: { t: any; sh
     setPicking(false)
     if (out.length) addFiles(out)
   }
+  // 从微信、资源管理器拖文件到这条待办上：有路径的按路径，没有路径的按内容
+  const hasFiles = (e: React.DragEvent) => e.dataTransfer.types.includes('Files')
+  const onDrop = async (e: React.DragEvent) => {
+    if (!hasFiles(e)) return
+    e.preventDefault()
+    e.stopPropagation()
+    setOver(0)
+    const items = await Promise.all(
+      Array.from(e.dataTransfer.files).map(async (f) => {
+        const p = api.pathForFile(f)
+        return p ? { path: p } : { name: f.name, data: await f.arrayBuffer() }
+      })
+    )
+    if (!items.length) return toast('没拿到文件。微信里的文件请先点开下载完成，再拖过来')
+    try {
+      addFiles(await api.call('todos:attach', t.id, items))
+    } catch (err: any) {
+      toast(String(err?.message || err).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''))
+    }
+  }
   const p = data.projects.find((x) => x.id === t.projectId)
   const prio = PRIORITIES.find((x) => x.id === (t.priority || 'normal'))!
   const toggle = (done: boolean) => setTodoDone(saveTodo, t, done)
@@ -223,7 +244,14 @@ export function TodoRow({ t, showProject = true, stacked = false }: { t: any; sh
   )
   const cyclePrio = () => saveTodo({ ...t, priority: t.priority === 'high' ? 'low' : t.priority === 'low' ? 'normal' : 'high' })
   return (
-    <div className={'todo' + (t.done ? ' done' : '') + (stacked ? ' stacked' : '')}>
+    <div
+      className={'todo dropzone' + (t.done ? ' done' : '') + (stacked ? ' stacked' : '') + (over ? ' over' : '')}
+      data-hint="松开鼠标，把文件挂到这条待办"
+      onDragEnter={(e) => hasFiles(e) && (e.preventDefault(), setOver((n) => n + 1))}
+      onDragOver={(e) => hasFiles(e) && (e.preventDefault(), (e.dataTransfer.dropEffect = 'copy'))}
+      onDragLeave={(e) => hasFiles(e) && setOver((n) => Math.max(0, n - 1))}
+      onDrop={onDrop}
+    >
       <div className="todo-line">
         <input type="checkbox" className="check" checked={!!t.done} onChange={(e) => toggle(e.target.checked)} />
         <button className="prio" title={`优先级：${prio.label}（点击切换）`} style={{ background: prio.color }} onClick={cyclePrio} />
@@ -306,7 +334,7 @@ export function TodoRow({ t, showProject = true, stacked = false }: { t: any; sh
                 粘贴引用：{clip.ref.split(/[\\/]/).pop()}
               </button>
             )}
-            <span className="faint">关联后点名字就能跳到它所在的位置</span>
+            <span className="faint">也可以把文件（包括微信里的）直接拖到这条待办上；关联后点名字就能跳到它所在的位置</span>
           </div>
         </div>
       )}

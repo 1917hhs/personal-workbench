@@ -1,6 +1,7 @@
 import type { Kind } from '../store'
 import { organizeCompanyDocFiles, organizeQuoteFiles } from '../procure'
 import { upsert } from '../shared'
+import { attachTodoFiles, type TodoDrop } from '../todoFiles'
 import type { IpcCtx } from './ctx'
 
 // 待办、便签、专注、联系人、单位、询价、流程、成本的保存和删除
@@ -10,6 +11,8 @@ export function registerRecords({ store, h, all }: IpcCtx) {
     store.save('todos')
     return store.todos
   })
+  // 拖到待办上的文件（含从微信拖来的）：返回要关联的文件
+  h('todos:attach', (todoId: string, items: TodoDrop[]) => attachTodoFiles(store, todoId, items))
   h('todos:delete', (id: string) => {
     store.todos = store.todos.filter((t) => t.id !== id)
     store.save('todos')

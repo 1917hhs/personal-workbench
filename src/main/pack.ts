@@ -23,7 +23,7 @@ const CHECK_TEXT = 'project-desk-pack-ok'
 export const CATEGORIES: Record<string, { label: string; files: string[]; dirs: string[] }> = {
   projects: { label: '项目信息（项目、导图备注与引用）', files: ['projects.json'], dirs: ['meta'] },
   projectFiles: { label: '项目文件夹（图纸、报告、照片等文件本身）', files: [], dirs: [] },
-  tasks: { label: '待办、便签、专注记录', files: ['todos.json', 'stickies.json', 'focus.json'], dirs: [] },
+  tasks: { label: '待办、便签、专注记录', files: ['todos.json', 'stickies.json', 'focus.json'], dirs: ['todo-files'] },
   kb: { label: '备忘录', files: [], dirs: ['kb'] },
   flows: { label: '工作流程', files: ['flows.json'], dirs: [] },
   contacts: { label: '通讯录、单位与供应商、询价', files: ['contacts.json', 'companies.json', 'inquiries.json'], dirs: [] },

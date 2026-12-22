@@ -207,7 +207,7 @@ const KINDS: Kind[] = ['projects', 'todos', 'stickies', 'settings', 'contacts', 
 
 /** 数据文件夹里软件认识的全部内容。备份、搬家、导出都只处理这些，别的文件一概不碰 */
 export const DATA_FILES = [...KINDS.map((k) => k + '.json'), 'ai-log.json', 'profile.json']
-export const DATA_DIRS = ['meta', 'kb', 'ai-backup']
+export const DATA_DIRS = ['meta', 'kb', 'ai-backup', 'todo-files']
 
 /** 工作台根目录下的子文件夹 */
 export const SUB = { data: '数据', library: '资料库', projects: '项目', backup: '备份', companies: '供应商与联系人' }
