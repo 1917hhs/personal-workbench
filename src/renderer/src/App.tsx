@@ -102,6 +102,18 @@ export default function App() {
     return () => window.removeEventListener('keydown', k)
   }, [])
 
+  // 点了「提醒中心」的系统通知：切回工作台并打开提醒中心
+  useEffect(() => {
+    const off = api.on('reminders:open', () => {
+      try {
+        localStorage.setItem('home.remindersOpen', '1')
+      } catch {}
+      setNav({ page: 'home' })
+      setTimeout(() => window.dispatchEvent(new Event('reminders:open-ui')), 120)
+    })
+    return off
+  }, [])
+
   const [toastAct, setToastAct] = useState<{ label: string; run: () => void } | null>(null)
   const toast = useCallback((m: string, action?: { label: string; run: () => void }) => {
     setToastMsg(m)

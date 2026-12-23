@@ -5,6 +5,7 @@ import { groupTodos, QuickAdd, TodoRow } from './Todos'
 import { DeadlineTag } from './Projects'
 import { FocusStats } from './Focus'
 import ProcurementCard from './Procurement'
+import ReminderCenter from './ReminderCenter'
 
 const WEEK = ['一', '二', '三', '四', '五', '六', '日']
 
@@ -171,6 +172,8 @@ export default function Home() {
         <button className="btn" onClick={() => go({ page: 'kb' })}>写备忘录</button>
         <button className="btn primary" onClick={() => go({ page: 'projects' })}>项目列表</button>
       </div>
+
+      <ReminderCenter />
 
       <div className="stats">
         {stat('进行中项目', active.length, `共 ${projects.length} 个`, () => go({ page: 'projects' }))}

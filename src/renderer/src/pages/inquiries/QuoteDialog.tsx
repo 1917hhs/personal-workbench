@@ -4,6 +4,7 @@ import { Modal } from '../../ui'
 import { useSup } from '../../components/company'
 import { Files } from '../../components/Files'
 import { INQ, money } from './shared'
+import { parseQuoteText } from '../../../../shared/correspondence'
 
 // 记录 / 修改一轮回价
 
@@ -25,13 +26,31 @@ export function QuoteDialog({
   onSave: (r: any, del?: boolean, removed?: string[]) => void
 }) {
   const sup = useSup()
-  const { data } = useApp()
+  const { data, toast } = useApp()
   const companyId = quote?.companyId || send?.companyId
   const rounds = (x.quotes || []).filter((r: any) => r.companyId === companyId).length
   const [r, setR] = useState<any>(
     quote || { id: uid(), companyId, sendId: send?.id, date: ymd(), round: rounds + 1, amount: '', currency: x.currency || 'CNY', rate: '', tax: '含税', leadDays: '', payment: '', validTo: '', deviation: '', channel: send?.channel || '', files: initialFiles || [], note: '' }
   )
   const set = (k: string, v: any) => setR((y: any) => ({ ...y, [k]: v }))
+  // 效率助手：粘贴邮件 / 报价函文字，提出金额、币种、税率、交期、有效期等建议值；只预填、不保存
+  const [showRaw, setShowRaw] = useState(false)
+  const [raw, setRaw] = useState('')
+  const [rawNotes, setRawNotes] = useState<string[]>([])
+  const applyRaw = () => {
+    const p = parseQuoteText(raw, x.currency || '')
+    const patch: any = {}
+    for (const k of ['amount', 'currency', 'tax', 'taxRate', 'amountWithTax', 'leadDays', 'validTo', 'quoteNo'] as const) if ((p as any)[k] !== undefined && (p as any)[k] !== null) patch[k] = (p as any)[k]
+    setRawNotes(p.notes || [])
+    if (!Object.keys(patch).length) {
+      toast('没识别到金额、交期等字段，请手动填写')
+      return
+    }
+    setR((y: any) => ({ ...y, ...patch }))
+    setRaw('')
+    setShowRaw(false)
+    toast('已识别并预填，请核对后再保存')
+  }
   // 这次新复制进来的文件（点取消就删掉，不留垃圾）；要删的文件（点保存才移到回收站，取消就不动）
   const [added, setAdded] = useState<string[]>(quote ? [] : initialFiles || [])
   const [removed, setRemoved] = useState<string[]>([])
@@ -63,6 +82,26 @@ export function QuoteDialog({
         </>
       }
     >
+      {showRaw ? (
+        <div className="assist-paste" style={{ marginBottom: 10 }}>
+          <div className="faint" style={{ fontSize: 12, marginBottom: 4 }}>把回价邮件或报价函里的文字粘进来，点「识别并预填」；只填建议值，不保存，金额和含税口径请核对。</div>
+          <textarea className="input" rows={3} autoFocus value={raw} onChange={(v) => setRaw(v.target.value)} placeholder="例如：TOPLAM 52.500,00 USD　KDV %20　GENEL TOPLAM 63.000,00 USD　Teslim süresi: 6 hafta　Geçerlilik: 31.12.2026" />
+          <div className="row" style={{ gap: 6, marginTop: 4 }}>
+            <button className="btn small primary" disabled={!raw.trim()} onClick={applyRaw}>识别并预填</button>
+            <button className="btn small" onClick={() => { setShowRaw(false); setRaw('') }}>取消</button>
+            <span className="faint" style={{ fontSize: 11.5 }}>识别不了的字段留空，要手动补；结果只是草稿。</span>
+          </div>
+        </div>
+      ) : (
+        <button className="btn small" style={{ marginBottom: 8 }} onClick={() => setShowRaw(true)} title="把邮件 / 报价函文字识别成回价字段的草稿">从回价原文识别预填</button>
+      )}
+      {rawNotes.length > 0 && (
+        <div className="assist-notes faint" style={{ fontSize: 12, marginBottom: 8 }}>
+          {rawNotes.map((n, i) => (
+            <div key={i}>· {n}</div>
+          ))}
+        </div>
+      )}
       <div className="grid3">
         <div className="field">
           <label>报价金额 *（不含税净价）</label>

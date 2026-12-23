@@ -19,6 +19,7 @@ const SECTIONS = [
   ['colors', '颜色含义'],
   ['look', '外观'],
   ['focus', '番茄钟'],
+  ['reminders', '提醒中心'],
   ['asr', '语音识别'],
   ['map', '地图'],
   ['ai', '智能体（AI）'],
@@ -318,6 +319,59 @@ export default function Settings({ section }: { section?: string }) {
                 </label>
               </>
             )}
+
+            {sec === 'reminders' && (() => {
+              const r: any = s.reminders || {}
+              const setR = (k: string, v: any) => save({ reminders: { ...r, [k]: v } })
+              const numVal = (e: any, old: number) => {
+                const n = Number(e.target.value)
+                return isFinite(n) && n >= 0 && n <= 365 ? Math.round(n) : old
+              }
+              const numField = (k: string, label: string, old: number, unit: string) => (
+                <div className="set-item">
+                  <label style={{ width: 250 }}>{label}</label>
+                  <input type="number" min={0} max={365} className="input" style={{ width: 80 }} defaultValue={r[k] ?? old} onBlur={(e) => setR(k, numVal(e, r[k] ?? old))} />
+                  <span className="faint" style={{ fontSize: 12 }}>{unit}</span>
+                </div>
+              )
+              return (
+                <>
+                  <h2>提醒中心</h2>
+                  <div className="desc">
+                    首页的「提醒中心」自动汇总逾期和快到期的事情：待办、回价截止、发出多天还没回价的单位、报价有效期、待核实的回价、快到期的供应商资料。点一条可以直达对应询价 / 待办 / 资料。
+                    软件开着时，每天到设定时间弹一次 Windows 系统通知；也可以随时「复制今日摘要」发到微信 / Lark / 邮件。
+                  </div>
+                  <div className="set-list" style={{ marginBottom: 16 }}>
+                    <div className="set-item">
+                      <div style={{ flex: 1 }}>
+                        <div>启用每日系统通知</div>
+                        <div className="faint" style={{ fontSize: 12 }}>到设定时间自动弹一条；点击通知切回工作台并打开提醒中心。</div>
+                      </div>
+                      <button className={'switch' + (r.enabled !== false ? ' on' : '')} onClick={() => setR('enabled', r.enabled === false)} />
+                    </div>
+                    <div className="set-item">
+                      <label style={{ width: 250 }}>每天提醒时间</label>
+                      <input type="time" className="input" style={{ width: 120 }} value={r.dailyTime || '08:30'} onChange={(e) => setR('dailyTime', e.target.value || '08:30')} />
+                      <span className="faint" style={{ fontSize: 12 }}>电脑本地时间；到点时软件要开着</span>
+                    </div>
+                    {numField('deadlineDays', '待办 / 回价截止提前提醒', 3, '天（0 = 只提醒今天和逾期）')}
+                    {numField('quoteDays', '报价有效期提前提醒', 10, '天')}
+                    {numField('docDays', '供应商资料到期提前提醒', 30, '天')}
+                    {numField('silenceDays', '发出几天未回价开始催', 3, '天')}
+                    {numField('activeDays', '多少天没动静的询价不再提醒', 21, '天')}
+                  </div>
+                  <div className="row">
+                    <button className="btn" onClick={() => api.call('reminders:notify').then((ok: boolean) => toast(ok ? '已弹一条系统通知' : '系统通知不可用，请检查 Windows 通知设置')).catch((e: any) => toast('通知失败：' + String(e?.message || e)))}>
+                      现在弹一条通知试试
+                    </button>
+                    <button className="btn" onClick={() => api.call('reminders:text').then((t: string) => api.call('clipboard:text', t)).then(() => toast('今日摘要已复制，可粘贴到微信 / Lark / 邮件'))}>
+                      复制今日摘要
+                    </button>
+                  </div>
+                  <div className="desc" style={{ marginTop: 10 }}>「多少天没动静的询价不再提醒」是为了不把几个月前还在「比价中」的旧询价反复翻出来；觉得漏了可以调大。</div>
+                </>
+              )
+            })()}
 
             {sec === 'map' && (
               <>

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { api, uid, useApp, ymd } from '../../lib'
 import { INQ } from './shared'
+import { parseMessageText } from '../../../../shared/correspondence'
 
 // 和一家单位的往来记录（邮件、电话、微信……），以及「等对方回复」的判断
 
@@ -136,8 +137,25 @@ export function SendLog({ x, s, quotes, onSave }: { x: any; s: any; quotes: any[
 }
 
 function LogForm({ init, people, addrs, listId, onSave, onCancel }: { init: LogEntry; people: { name: string; email: string; phone: string }[]; addrs: string[]; listId: string; onSave: (e: LogEntry) => void; onCancel: () => void }) {
+  const { toast } = useApp()
   const [e, setE] = useState<LogEntry>(init)
   const set = (k: keyof LogEntry, v: any) => setE((y) => ({ ...y, [k]: v }))
+  // 效率助手：把复制来的邮件原文（或聊天文字）识别成往来记录草稿，只填表单，用户核对后再保存
+  const [showRaw, setShowRaw] = useState(false)
+  const [raw, setRaw] = useState('')
+  const applyRaw = () => {
+    const p = parseMessageText(raw, people)
+    const patch: any = {}
+    for (const k of ['date', 'time', 'dir', 'channel', 'who', 'addr', 'content'] as const) if (p[k]) patch[k] = p[k]
+    if (!Object.keys(patch).length) {
+      toast('没识别到可用的内容，请直接把要点写进下面的内容框')
+      return
+    }
+    setE((y) => ({ ...y, ...patch }))
+    setRaw('')
+    setShowRaw(false)
+    toast('已识别并填入，请核对后保存' + (p.notes?.[0] ? '（' + p.notes[0] + '）' : ''))
+  }
   // 选了通讯录里的人：按渠道带出邮箱或电话（地址框还空着、或者是别人的地址时才换）
   const pickWho = (name: string) => {
     const p = people.find((x) => x.name === name)
@@ -150,6 +168,32 @@ function LogForm({ init, people, addrs, listId, onSave, onCancel }: { init: LogE
   }
   return (
     <div className="log-form">
+      {showRaw ? (
+        <div className="assist-paste" style={{ marginBottom: 8 }}>
+          <div className="faint" style={{ fontSize: 12, marginBottom: 4 }}>把邮件原文（带 From: / Sent: / Subject: 最好）或聊天文字粘进来，点「识别并填入」；只填草稿，不会自动保存。</div>
+          <textarea className="input" rows={3} autoFocus value={raw} onChange={(v) => setRaw(v.target.value)} placeholder="例如：From: Supplier Contact <sales@example.com>&#10;Sent: 2026-01-15 09:30&#10;Subject: RE: RFQ ...&#10;&#10;正文……" />
+          <div className="row" style={{ gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
+            <button className="btn small primary" disabled={!raw.trim()} onClick={applyRaw}>识别并填入</button>
+            <button
+              className="btn small"
+              onClick={async () => {
+                try {
+                  const f = await api.call('assistant:pickEmailFile')
+                  if (f?.text) setRaw(f.text)
+                } catch (err: any) {
+                  toast('读取邮件文件失败：' + String(err?.message || err))
+                }
+              }}
+            >
+              选择 .eml / .txt 文件
+            </button>
+            <button className="btn small" onClick={() => { setShowRaw(false); setRaw('') }}>取消</button>
+            <span className="faint" style={{ fontSize: 11.5 }}>识别结果是草稿，要点可再改；不会替你保存，也不会对外发送。</span>
+          </div>
+        </div>
+      ) : (
+        <button className="btn small" style={{ marginBottom: 6 }} onClick={() => setShowRaw(true)} title="把 Outlook / Lark / 微信里复制来的原文变成往来记录草稿">从邮件原文识别往来</button>
+      )}
       <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
         <div className="seg">
           {(['对方', '我方'] as const).map((d) => (

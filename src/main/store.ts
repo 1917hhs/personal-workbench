@@ -47,6 +47,16 @@ export const DEFAULT_SETTINGS = {
   // 语音识别：选用的本机识别模型 id（模型文件在用户数据目录 asr-models 下）
   asr: { model: '', dir: '' } as { model?: string; dir?: string },
   ai: { level: 'off' as 'off' | 'read' | 'write', port: 17321, token: '' },
+  // 提醒中心：到点发系统通知（每天一次）；天数都是提前量，「多久没动静的询价不再提醒」避免旧询价刷屏
+  reminders: {
+    enabled: true,
+    dailyTime: '08:30',
+    deadlineDays: 3,
+    quoteDays: 10,
+    docDays: 30,
+    silenceDays: 3,
+    activeDays: 21
+  },
   members: [] as { id: string; name: string; title?: string }[],
   // 项目目录模板：可以存多套，应对不同类型的工作。文件夹可以用「/」写多层，如「05 施工图/结构」
   templates: [
@@ -337,6 +347,7 @@ export class Store {
       ...s,
       map: { ...DEFAULT_SETTINGS.map, ...(s.map || {}) },
       ai: { ...DEFAULT_SETTINGS.ai, ...(s.ai || {}) },
+      reminders: { ...DEFAULT_SETTINGS.reminders, ...(s.reminders || {}) },
       focus: { ...DEFAULT_SETTINGS.focus, ...(s.focus || {}) },
       supplierOptions: { ...structuredClone(DEFAULT_SETTINGS.supplierOptions), ...(s.supplierOptions || {}) }
     }

@@ -8,6 +8,7 @@ import { registerIpc } from './ipc'
 import { ensureInquiryPurpose, migrateCompanyFiles, organizeCompanyDocFiles, organizeQuoteFiles, repairInquiryPaths } from './procure'
 import { mediaAbs } from './memo'
 import { errorLogPath, logError, readErrorLog } from './errlog'
+import { startReminderScheduler } from './reminders'
 
 process.on('uncaughtException', (e) => logError('主进程异常', e))
 process.on('unhandledRejection', (e) => logError('主进程异步错误', e))
@@ -159,6 +160,7 @@ app.whenReady().then(() => {
   }
   registerIpc(store, () => win)
   createWindow()
+  startReminderScheduler(store, () => win)
 })
 
 app.on('window-all-closed', () => app.quit())

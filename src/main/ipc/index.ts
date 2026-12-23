@@ -1,4 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme } from 'electron'
+import fs from 'fs'
+import path from 'path'
 import type { Store } from '../store'
 import { safeJoin } from '../files'
 import { listStars, projectRoot, scanProject, setOnDataChanged } from '../shared'
@@ -11,6 +13,7 @@ import { registerFiles } from './files'
 import { registerLibrary } from './library'
 import { registerSystem } from './system'
 import { registerAi } from './ai'
+import { remindNow, remindersNow, remindersText } from '../reminders'
 
 // 主进程和界面之间的所有 IPC 处理。按业务分在同目录的各个文件里，这里只做公共部分和注册
 export function registerIpc(store: Store, getWin: () => BrowserWindow | null) {
@@ -57,6 +60,21 @@ export function registerIpc(store: Store, getWin: () => BrowserWindow | null) {
   nativeTheme.themeSource = store.settings.theme || 'system'
 
   h('app:init', all)
+
+  // 提醒中心（效率助手）：只读生成提醒，不改业务数据
+  h('reminders:list', (today?: string) => remindersNow(store, today))
+  h('reminders:text', (today?: string) => remindersText(store, today))
+  h('reminders:notify', () => remindNow(store, getWin))
+  // 往来助手：选一封另存为 .eml 的邮件或 .txt 文本，读出文字给界面上的「往来原文识别」用（不导入、不改数据）
+  h('assistant:pickEmailFile', async () => {
+    const w = getWin()
+    const r = await dialog.showOpenDialog(w || undefined, { title: '选择邮件文件（.eml 或 .txt）', filters: [{ name: '邮件 / 文本', extensions: ['eml', 'txt', 'md'] }], properties: ['openFile'] })
+    if (r.canceled || !r.filePaths[0]) return null
+    const p = r.filePaths[0]
+    const st = fs.statSync(p)
+    if (st.size > 3 * 1024 * 1024) throw new Error('文件太大（超过 3 MB），请复制需要的邮件正文粘贴')
+    return { name: path.basename(p), text: fs.readFileSync(p, 'utf8') }
+  })
 
   h('settings:save', (s: any) => {
     const aiChanged = JSON.stringify(s.ai) !== JSON.stringify(store.settings.ai)

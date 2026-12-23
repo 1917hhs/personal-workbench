@@ -1068,3 +1068,18 @@ tr.drop-row.over td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
 .onboard { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
 .onboard-item { gap: 8px; padding: 3px 0; align-items: center; }
 
+
+/* 提醒中心（效率助手） */
+.reminder-card { margin-top: 14px; }
+.reminder-home-body { padding: 4px 14px 8px; }
+.reminder-row { align-items: flex-start; gap: 8px; cursor: pointer; }
+.reminder-row-text { min-width: 0; }
+.reminder-title { font-size: 13px; font-weight: 600; }
+.reminder-detail { font-size: 11.5px; margin-left: 8px; }
+.reminder-home-body .reminder-row:last-of-type { border-bottom: none; }
+.reminder-more { border: none; background: none; color: var(--accent); font-size: 12px; padding: 6px 2px 0; cursor: pointer; }
+.reminder-modal-bar { gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.reminder-list { max-height: 60vh; overflow: auto; }
+.reminder-list .reminder-detail { display: block; margin-left: 0; line-height: 1.5; }
+.reminder-list .reminder-row-text { white-space: normal; overflow: visible; }
+.reminder-list .reminder-title { white-space: normal; }
